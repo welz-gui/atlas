@@ -88,3 +88,9 @@ def test_repr_redige_anthropic_api_key(monkeypatch):
     texto = repr(configuracao)
     assert "sk-ant-12345" not in texto
     assert "ANTHROPIC_API_KEY='***'" in texto
+
+
+def test_repr_nao_vaza_a_senha_do_redis(monkeypatch):
+    monkeypatch.setenv("REDIS_URL", "redis://:segredo-do-redis@redis.interno:6379/0")
+
+    assert "segredo-do-redis" not in repr(Settings())
