@@ -2,6 +2,7 @@
 
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -144,16 +145,25 @@ def create_version(
     updates_dict = payload.model_dump(exclude_unset=True, exclude={"change_reason", "state"})
     updates = ProjectParameters(**updates_dict)
 
-    version = project_versions.derive_next_version(
-        db,
-        project,
-        updates,
-        config=VersionConfig(
-            user=user,
-            change_reason=payload.change_reason,
-            state=payload.state,
-        ),
-    )
+    try:
+        version = project_versions.derive_next_version(
+            db,
+            project,
+            updates,
+            config=VersionConfig(
+                user=user,
+                change_reason=payload.change_reason,
+                state=payload.state,
+            ),
+        )
+    except ValidationError as exc:
+        # O que chegou é válido; o herdado da versão vigente, não. Acontece com
+        # versão gravada antes de os limites existirem.
+        campos = ", ".join(str(erro["loc"][0]) for erro in exc.errors())
+        raise HTTPException(
+            status_code=422,
+            detail=f"A versão vigente tem medida fora do possível. Corrija: {campos}.",
+        )
 
     db.refresh(project)
     RegulatoryEngine.evaluate_project(
