@@ -31,7 +31,7 @@ const PERMISSIONS: Record<string, UserRole[]> = {
   "project:write": ["owner", "admin", "engineer"],
   "project:baseline": ["owner", "admin", "engineer"],
   "document:write": ["owner", "admin", "engineer", "inspector"],
-  "catalog:validate": ["owner", "admin", "validator"],
+  "catalog:validate": ["curator"],
   "protocol:write": ["owner", "admin", "engineer"],
   "field:write": ["owner", "admin", "engineer", "inspector"],
 };
@@ -43,6 +43,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   engineer: "Engenharia",
   inspector: "Campo",
   client: "Cliente",
+  curator: "Curador do catálogo",
 };
 
 interface AuthContextValue {

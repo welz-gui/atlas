@@ -56,13 +56,13 @@ def make_org(db_session, name="Organização de Teste"):
 
 
 #: Papéis que, em produção, precisam de segundo fator para exercer as
-#: permissões `org:manage` e `catalog:validate` (§8.1, D2). As fixturas os
+#: permissões `org:manage`, `ai:audit` e `catalog:validate` (§8.1, D2). As fixturas os
 #: criam já com o fator ativo, porque é o estado real de quem publica regra ou
 #: gere a organização — um validador sem MFA não consegue trabalhar, e testar
 #: com ele mediria a exceção em vez da regra.
 #:
 #: Para exercitar o cadastro do fator, use `usuario_sem_mfa`.
-MFA_ROLES = {UserRole.OWNER, UserRole.ADMIN, UserRole.VALIDATOR}
+MFA_ROLES = {UserRole.OWNER, UserRole.ADMIN, UserRole.VALIDATOR, UserRole.CURATOR}
 
 
 #: Segredos em claro dos usuários de teste, por e-mail. Existe para que
@@ -141,10 +141,21 @@ def validator(db_session, org):
 
 
 @pytest.fixture
+def curator(db_session, org):
+    """Quem publica no catálogo compartilhado (§7.5), com segundo fator ativo."""
+    return make_user(db_session, org, UserRole.CURATOR)
+
+
+@pytest.fixture
+def curator_headers(client, curator):
+    return auth_headers(client, curator.email)
+
+
+@pytest.fixture
 def usuario_sem_mfa(db_session, org):
-    """Validador **sem** o fator, para exercitar o cadastro (§8.1, D2)."""
+    """Curador **sem** o fator, para exercitar o cadastro (§8.1, D2)."""
     return make_user(
-        db_session, org, UserRole.VALIDATOR, email="sem-mfa@atlas-qa.com", with_mfa=False
+        db_session, org, UserRole.CURATOR, email="sem-mfa@atlas-qa.com", with_mfa=False
     )
 
 

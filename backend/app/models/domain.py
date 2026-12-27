@@ -45,12 +45,18 @@ class UserRole:
 
     OWNER = "owner"            # tudo, incluindo gestão da organização
     ADMIN = "admin"            # gestão de usuários e projetos
-    VALIDATOR = "validator"    # publica regras no catálogo regulatório (§7.5)
+    VALIDATOR = "validator"    # confere: métricas e proveniência da IA da organização
     ENGINEER = "engineer"      # opera projetos, documentos, obra
     INSPECTOR = "inspector"    # campo: diário, tarefas, inspeções
     CLIENT = "client"          # somente leitura do próprio empreendimento
+    #: Publica no catálogo regulatório (§7.5), que é de **todas** as
+    #: organizações. Por isso nenhuma organização o concede: vem de
+    #: `grant_curator.py`, na operação da plataforma.
+    CURATOR = "curator"
 
-    ALL = {OWNER, ADMIN, VALIDATOR, ENGINEER, INSPECTOR, CLIENT}
+    #: O que a gestão de uma organização pode atribuir.
+    ASSIGNABLE = {OWNER, ADMIN, VALIDATOR, ENGINEER, INSPECTOR, CLIENT}
+    ALL = ASSIGNABLE | {CURATOR}
 
 
 class ProjectVersionState:

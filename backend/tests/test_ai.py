@@ -92,11 +92,11 @@ def test_projeto_de_outro_tenant_nao_entra_no_contexto(
 
 
 def test_citacao_muda_quando_a_regra_e_validada(
-    client, engineer_headers, validator_headers, db_session, seeded_catalog
+    client, engineer_headers, curator_headers, db_session, seeded_catalog
 ):
     documento = client.post(
         "/api/v1/catalog/documents",
-        headers=validator_headers,
+        headers=curator_headers,
         json={
             "jurisdiction": "BR-RS-4311403",
             "title": "Plano Diretor de Lajeado",
@@ -114,7 +114,7 @@ def test_citacao_muda_quando_a_regra_e_validada(
 
     client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={
             "action": "publicar",
             "source_document_id": documento["id"],

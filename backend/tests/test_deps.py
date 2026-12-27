@@ -142,9 +142,9 @@ def test_require_permission_mfa_exigido_e_ausente(usuario_sem_mfa):
     assert excinfo.value.headers["X-Atlas-MFA-Required"] == "true"
 
 
-def test_require_permission_mfa_exigido_e_presente(validator):
+def test_require_permission_mfa_exigido_e_presente(curator):
     dep = require_permission("catalog:validate")
-    assert dep(user=validator) == validator
+    assert dep(user=curator) == curator
 
 
 # --- tenant_query --------------------------------------------------------------
