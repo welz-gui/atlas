@@ -9,6 +9,9 @@ export default function LoginPage() {
   const { signIn, isLoading } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  // Só aparece quando o servidor pede: quem não tem o fator não precisa vê-lo.
+  const [needsMfa, setNeedsMfa] = useState(false);
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -17,9 +20,14 @@ export default function LoginPage() {
     setIsSubmitting(true);
     setError(null);
     try {
-      await signIn(email, password);
+      await signIn(email, password, mfaCode.trim() || undefined);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)));
+      const pedeCodigo = err instanceof ApiError && err.mfaRequired;
+      if (pedeCodigo) setNeedsMfa(true);
+      // Na primeira vez não houve erro: a senha estava certa e falta o código.
+      if (!pedeCodigo || needsMfa) {
+        setError(err instanceof Error ? err : new Error(String(err)));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -91,6 +99,24 @@ export default function LoginPage() {
               className="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-800 text-sm text-white focus:border-cyan-500 outline-none"
             />
           </label>
+
+          {needsMfa && (
+            <label className="block">
+              <span className="text-[11px] font-semibold text-slate-400 block mb-1.5">
+                Código do aplicativo autenticador ou de recuperação
+              </span>
+              <input
+                type="text"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                required
+                autoFocus
+                maxLength={12}
+                autoComplete="one-time-code"
+                className="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-800 text-sm text-white focus:border-cyan-500 outline-none"
+              />
+            </label>
+          )}
 
           <button
             type="submit"
