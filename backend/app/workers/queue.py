@@ -258,6 +258,9 @@ def run_job(db: Session, job_id: str) -> JobRecord:
     record.started_at = datetime.utcnow()
     record.attempts += 1
     record.worker_id = worker_identity()
+    # Lida antes do `commit`: depois dele o atributo expira, e recarregá-lo
+    # abriria a transação do executor antes de a organização entrar em vigor.
+    organization_id = record.organization_id
     db.commit()
 
     # A organização do trabalho entra em vigor para o executor (§3.1, D1):
@@ -269,7 +272,7 @@ def run_job(db: Session, job_id: str) -> JobRecord:
     # worker é um processo longo, e organização pendurada contaminaria o
     # trabalho seguinte.
     try:
-        with organization_scope(record.organization_id):
+        with organization_scope(organization_id):
             result = handler(db, record)
     except Exception as exc:  # noqa: BLE001 — a falha precisa virar registro
         db.rollback()

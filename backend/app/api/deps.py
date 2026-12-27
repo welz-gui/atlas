@@ -19,7 +19,7 @@ from app.core.security import (
     permission_requires_mfa,
     role_has_permission,
 )
-from app.core.tenant import set_current_organization
+from app.core.tenant import bind_current_organization
 from app.models.domain import Project, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -52,7 +52,7 @@ def get_current_user(
     # Não há `reset` neste ponto de propósito: o valor precisa continuar em
     # vigor durante todo o tratamento da requisição. Quem limpa é o middleware
     # `tenant_scope` em `app/main.py`.
-    set_current_organization(payload.get("org"))
+    bind_current_organization(payload.get("org"))
 
     user = db.query(User).filter(User.id == payload["sub"]).first()
     if user is None or not user.is_active:

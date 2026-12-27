@@ -11,6 +11,14 @@ global vazaria a organização de uma requisição para outra — que é exatame
 vazamento que a RLS existe para impedir. `ContextVar` isola por contexto de
 execução.
 
+**Por que um objeto dentro da `ContextVar`, e não o valor.** O FastAPI executa
+cada dependência e cada endpoint síncronos numa thread, sobre uma **cópia** do
+contexto. Trocar a `ContextVar` dentro de `get_current_user` alteraria só a
+cópia dela: o endpoint não veria organização nenhuma, e a transação que ele
+abrisse depois de um `commit` seria negada pela política. A cópia, porém,
+aponta para o mesmo objeto — por isso o middleware abre o escopo e
+`bind_current_organization` preenche o que já está aberto.
+
 **Limpar é obrigatório.** Um contexto que termina sem `reset` deixa a
 organização pendurada para o próximo trabalho que reaproveitar aquele contexto.
 Use `organization_scope`, que garante o `reset` mesmo em caso de exceção.
@@ -20,25 +28,46 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Iterator, Optional
 
-_current_organization: ContextVar[Optional[str]] = ContextVar(
+
+@dataclass
+class _Scope:
+    organization_id: Optional[str]
+
+
+_current_scope: ContextVar[Optional[_Scope]] = ContextVar(
     "atlas_current_organization", default=None
 )
 
 
 def current_organization_id() -> Optional[str]:
     """Organização em vigor, ou `None` quando não há contexto de tenant."""
-    return _current_organization.get()
+    scope = _current_scope.get()
+    return scope.organization_id if scope else None
 
 
 def set_current_organization(organization_id: Optional[str]):
-    """Define a organização e devolve o token para desfazer."""
-    return _current_organization.set(organization_id)
+    """Abre um escopo novo com a organização e devolve o token para desfazer."""
+    return _current_scope.set(_Scope(organization_id))
+
+
+def bind_current_organization(organization_id: Optional[str]) -> None:
+    """Preenche o escopo **já aberto**, para que todos os que o compartilham vejam.
+
+    É o que a autenticação usa. Sem escopo aberto (chamada fora de uma
+    requisição), abre um.
+    """
+    scope = _current_scope.get()
+    if scope is None:
+        set_current_organization(organization_id)
+    else:
+        scope.organization_id = organization_id
 
 
 def reset_current_organization(token) -> None:
-    _current_organization.reset(token)
+    _current_scope.reset(token)
 
 
 @contextmanager
