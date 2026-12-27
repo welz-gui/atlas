@@ -84,3 +84,11 @@ def test_versao_antiga_com_medida_impossivel_pode_ser_corrigida(
     assert "built_area" in sem_corrigir.text
 
     assert client.post(caminho, headers=engineer_headers, json={"built_area": 200}).status_code == 201
+
+
+def test_recusa_nao_ecoa_o_que_foi_enviado(client):
+    response = client.post("/api/v1/auth/login", json={"email": "sem-arroba", "password": ["senha-errada"]})
+
+    assert response.status_code == 422
+    assert "password" in response.text
+    assert "senha-errada" not in response.text
