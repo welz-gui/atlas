@@ -110,7 +110,7 @@ def _ensure_organization_and_users(db):
             organization_id=org.id,
             name="Eng. Validadora Técnica (Lajeado)",
             email="validador.concierge@atlas.demo",
-            role=UserRole.VALIDATOR,
+            role=UserRole.CURATOR,
             password_hash=hash_password(DEMO_PASSWORD),
         )
         db.add(validador)

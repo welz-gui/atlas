@@ -138,10 +138,10 @@ def create_user(
     user: User = Depends(require_permission("org:manage")),
     db: Session = Depends(get_db),
 ):
-    if payload.role not in UserRole.ALL:
+    if payload.role not in UserRole.ASSIGNABLE:
         raise HTTPException(
             status_code=422,
-            detail=f"Papel inválido. Válidos: {', '.join(sorted(UserRole.ALL))}",
+            detail=f"Papel inválido. Válidos: {', '.join(sorted(UserRole.ASSIGNABLE))}",
         )
 
     email = payload.email.lower()

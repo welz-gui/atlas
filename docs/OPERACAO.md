@@ -233,12 +233,26 @@ POST /api/v1/catalog/jobs/discovery?jurisdiction=BR-RS-4311403
 A operação consulta os índices oficiais configurados em
 `app/regulatory/discovery.py`, registra o trabalho e cria documentos no estado
 `descoberto`. Ela não extrai artigos, não cria regras executáveis e não publica
-conteúdo. Um validador técnico ainda precisa conferir a versão consolidada, a
+conteúdo. O curador ainda precisa conferir a versão consolidada, a
 vigência e os artigos antes de qualquer regra alimentar um laudo de cliente.
 
 Para execução periódica, o agendador da infraestrutura deve chamar esse endpoint
 com uma credencial de serviço que possua `catalog:validate`; frequência sugerida:
 diária. Falhas e resultados ficam em `job_records`.
+
+### Quem publica no catálogo
+
+O catálogo vale para todas as organizações, então quem o altera não vem de
+nenhuma delas. O papel `curator` é concedido no servidor, a quem já tem usuário:
+
+```bash
+python grant_curator.py pessoa@exemplo.com
+python grant_curator.py pessoa@exemplo.com --revoke
+```
+
+Numa instalação que já existia, **ninguém é curador até alguém rodar o comando**:
+`owner`, `admin` e `validator` deixaram de publicar. A pessoa precisa de segundo
+fator ativo, e o papel substitui o que ela tinha na organização.
 
 ### Conformidade com `robots.txt`
 

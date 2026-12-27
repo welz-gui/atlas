@@ -225,3 +225,100 @@ def test_escrita_para_outra_organizacao_e_recusada(restricted_url, duas_organiza
         session.rollback()
         session.close()
         engine.dispose()
+
+
+# --- A API inteira, com papel restrito ---------------------------------------
+
+
+@pytest.fixture
+def api_restrita(restricted_url):
+    """A aplicação de verdade falando com o banco pelo papel **sem** BYPASSRLS.
+
+    Os testes acima abrem a sessão à mão, dentro de `organization_scope`, numa
+    única transação. Uma requisição real abre várias — e é nelas que a
+    organização precisa continuar valendo.
+    """
+    from fastapi.testclient import TestClient
+
+    from app.core.database import get_db
+    from app.main import app
+
+    engine = create_engine(restricted_url)
+    factory = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+    register_tenant_listener(factory)
+
+    def sessao():
+        session = factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = sessao
+    yield TestClient(app), factory
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+def _cadastrar(client, nome):
+    response = client.post(
+        "/api/v1/auth/signup",
+        json={
+            "organization_name": nome,
+            "name": "Responsável",
+            "email": f"{uuid.uuid4().hex}@atlas-qa.com",
+            "password": "senha-de-teste-123",
+        },
+    )
+    assert response.status_code == 201, response.text
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def test_escrita_pela_api_funciona_com_papel_restrito(api_restrita):
+    client, _ = api_restrita
+    dono = _cadastrar(client, "Construtora C")
+    vizinho = _cadastrar(client, "Construtora D")
+
+    projeto = client.post(
+        "/api/v1/projects", headers=dono, json={"name": "Obra da C", "zone": "Z2"}
+    )
+    assert projeto.status_code == 201, projeto.text
+    pid = projeto.json()["id"]
+
+    for caminho, corpo in (
+        (f"/api/v1/projects/{pid}/daily-logs", {"date": "2026-08-14", "activities_done": "Laje."}),
+        (f"/api/v1/projects/{pid}/tasks", {"title": "Conferir"}),
+        (f"/api/v1/projects/{pid}/protocols", {"protocol_number": "1"}),
+        (f"/api/v1/projects/{pid}/versions", {"front_setback": 4.5}),
+    ):
+        response = client.post(caminho, headers=dono, json=corpo)
+        assert response.status_code == 201, (caminho, response.text)
+
+    assert [p["name"] for p in client.get("/api/v1/projects", headers=dono).json()] == ["Obra da C"]
+    assert client.get("/api/v1/projects", headers=vizinho).json() == []
+
+
+def test_worker_enxerga_o_projeto_com_papel_restrito(api_restrita):
+    from app.models.domain import JobRecord, JobStatus, JobType
+    from app.workers.queue import run_job
+
+    client, factory = api_restrita
+    dono = _cadastrar(client, "Construtora E")
+    projeto = client.post(
+        "/api/v1/projects", headers=dono, json={"name": "Obra da E", "zone": "Z2"}
+    ).json()
+
+    session = factory()
+    try:
+        trabalho = JobRecord(
+            organization_id=projeto["organization_id"],
+            job_type=JobType.ANALISE_REGULATORIA,
+            payload={"project_id": projeto["id"]},
+            max_attempts=1,
+        )
+        session.add(trabalho)
+        session.commit()
+        resultado = run_job(session, trabalho.id)
+        assert resultado.status == JobStatus.CONCLUIDO, resultado.error
+    finally:
+        session.close()

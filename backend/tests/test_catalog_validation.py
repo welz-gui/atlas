@@ -16,10 +16,10 @@ def rule(seeded_catalog):
 
 
 @pytest.fixture
-def source_document(client, validator_headers):
+def source_document(client, curator_headers):
     response = client.post(
         "/api/v1/catalog/documents",
-        headers=validator_headers,
+        headers=curator_headers,
         json={
             "jurisdiction": "BR-RS-4311403",
             "doc_type": "plano_diretor",
@@ -72,28 +72,28 @@ def test_importacao_nao_sobrescreve_regra_publicada(db_session, seeded_catalog):
 
 # --- Fila de validação -------------------------------------------------------
 
-def test_fila_lista_regras_pendentes(client, validator_headers, seeded_catalog):
-    queue = client.get("/api/v1/catalog/validation-queue", headers=validator_headers).json()
+def test_fila_lista_regras_pendentes(client, curator_headers, seeded_catalog):
+    queue = client.get("/api/v1/catalog/validation-queue", headers=curator_headers).json()
     assert len(queue) == 7
     assert all(item["is_publishable"] is False for item in queue)
     assert all(item["is_executable"] is True for item in queue)
 
 
-def test_publicar_exige_documento_de_origem(client, validator_headers, rule):
+def test_publicar_exige_documento_de_origem(client, curator_headers, rule):
     response = client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={"action": "publicar", "source_article": "Art. 45"},
     )
     assert response.status_code == 422
     assert "source_document_id" in response.json()["detail"]
 
 
-def test_publicar_exige_artigo_conferido(client, validator_headers, rule, source_document):
+def test_publicar_exige_artigo_conferido(client, curator_headers, rule, source_document):
     """§7.5 — sem artigo conferido a fonte não é verificada, logo a regra não é vigente."""
     response = client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={"action": "publicar", "source_document_id": source_document["id"]},
     )
     assert response.status_code == 422
@@ -101,11 +101,11 @@ def test_publicar_exige_artigo_conferido(client, validator_headers, rule, source
 
 
 def test_publicar_registra_validador_e_torna_publicavel(
-    client, validator_headers, validator, rule, source_document
+    client, curator_headers, curator, rule, source_document
 ):
     response = client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={
             "action": "publicar",
             "source_document_id": source_document["id"],
@@ -117,17 +117,17 @@ def test_publicar_registra_validador_e_torna_publicavel(
 
     body = response.json()
     assert body["state"] == RuleState.VIGENTE
-    assert body["validated_by_name"] == validator.name
+    assert body["validated_by_name"] == curator.name
     assert body["validated_at"] is not None
     assert body["source_article"] == "Art. 45"
     assert body["is_publishable"] is True
 
 
-def test_transicao_invalida_e_recusada(client, validator_headers, rule):
+def test_transicao_invalida_e_recusada(client, curator_headers, rule):
     """De `em_validacao` não se vai direto para `suspensa`."""
     response = client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={"action": "suspender"},
     )
     assert response.status_code == 409
@@ -135,11 +135,11 @@ def test_transicao_invalida_e_recusada(client, validator_headers, rule):
 
 
 def test_suspender_retira_a_validacao(
-    client, validator_headers, rule, source_document
+    client, curator_headers, rule, source_document
 ):
     client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={
             "action": "publicar",
             "source_document_id": source_document["id"],
@@ -148,7 +148,7 @@ def test_suspender_retira_a_validacao(
     )
     response = client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={"action": "suspender", "notes": "Lei alterada; aguardando conferência."},
     )
 
@@ -158,7 +158,7 @@ def test_suspender_retira_a_validacao(
     assert response.json()["is_publishable"] is False
 
 
-def test_regra_suspensa_sai_do_motor(client, engineer_headers, validator_headers, project, rule):
+def test_regra_suspensa_sai_do_motor(client, engineer_headers, curator_headers, project, rule):
     """Estado não executável remove a regra da análise (§7.4)."""
     antes = client.post(
         f"/api/v1/projects/{project['id']}/evaluate", headers=engineer_headers
@@ -167,12 +167,12 @@ def test_regra_suspensa_sai_do_motor(client, engineer_headers, validator_headers
 
     client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={"action": "rejeitar", "notes": "Parâmetro não confere com a lei."},
     )
     client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={"action": "revogar"},
     )
 
@@ -182,24 +182,24 @@ def test_regra_suspensa_sai_do_motor(client, engineer_headers, validator_headers
     assert not any(r["rule_id"] == "lajeado_recuo_frontal_z2" for r in depois["results"])
 
 
-def test_eventos_de_validacao_sao_registrados(client, validator_headers, validator, rule):
+def test_eventos_de_validacao_sao_registrados(client, curator_headers, curator, rule):
     client.post(
         f"/api/v1/catalog/rules/{rule.id}/validate",
-        headers=validator_headers,
+        headers=curator_headers,
         json={"action": "rejeitar", "notes": "Falta conferir a lei."},
     )
     events = client.get(
-        f"/api/v1/catalog/rules/{rule.id}/events", headers=validator_headers
+        f"/api/v1/catalog/rules/{rule.id}/events", headers=curator_headers
     ).json()
 
     assert len(events) == 1
     assert events[0]["action"] == "rejeitar"
     assert events[0]["from_state"] == RuleState.EM_VALIDACAO
-    assert events[0]["actor_name"] == validator.name
+    assert events[0]["actor_name"] == curator.name
 
 
 def test_analise_so_e_publicavel_com_todas_as_regras_validadas(
-    client, engineer_headers, validator_headers, project, seeded_catalog, source_document
+    client, engineer_headers, curator_headers, project, seeded_catalog, source_document
 ):
     """§7.5 — uma única regra pendente já impede a entrega do laudo."""
     report = client.post(
@@ -210,7 +210,7 @@ def test_analise_so_e_publicavel_com_todas_as_regras_validadas(
     for row in seeded_catalog.query(RegulatoryRule).all():
         client.post(
             f"/api/v1/catalog/rules/{row.id}/validate",
-            headers=validator_headers,
+            headers=curator_headers,
             json={
                 "action": "publicar",
                 "source_document_id": source_document["id"],

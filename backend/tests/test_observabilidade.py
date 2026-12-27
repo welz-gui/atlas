@@ -286,3 +286,20 @@ def test_excecao_nao_tratada_e_logada_antes_de_virar_500(monkeypatch, caplog):
     assert len(registros) == 1
     assert registros[0].levelno == logging.ERROR
     assert "erro inesperado simulado" in str(registros[0].exc_info)
+
+
+def test_sonda_publica_nao_descreve_a_infraestrutura(client, monkeypatch):
+    """A sonda não exige login: diz *qual* backend, nunca onde ele está nem com que credencial."""
+    from app.core.config import settings
+    from app.workers.queue import reset_queue_cache
+
+    monkeypatch.setattr(settings, "QUEUE_BACKEND", "redis")
+    monkeypatch.setattr(settings, "REDIS_URL", "redis://:segredo@redis.interno:6379/0")
+    reset_queue_cache()
+    try:
+        componentes = client.get("/api/v1/health/ready").json()["components"]
+    finally:
+        reset_queue_cache()
+
+    assert componentes["queue"]["backend"] == "redis"
+    assert componentes["storage"]["backend"] == "local"

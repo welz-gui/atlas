@@ -170,7 +170,7 @@ DOCUMENTO = {
 }
 
 
-def test_validador_sem_mfa_entra_e_le_mas_nao_publica(client, headers_sem_mfa):
+def test_curador_sem_mfa_entra_e_le_mas_nao_publica(client, headers_sem_mfa):
     """Exigir na entrada trancaria para fora quem já existe. Exige-se na ação."""
     assert client.get("/api/v1/auth/me", headers=headers_sem_mfa).status_code == 200
     # Leitura segue liberada: a exigência recai sobre publicar, não sobre ver.
@@ -188,7 +188,7 @@ def test_validador_sem_mfa_entra_e_le_mas_nao_publica(client, headers_sem_mfa):
     assert resposta.headers.get("X-Atlas-MFA-Required") == "true"
 
 
-def test_validador_com_mfa_publica(client, headers_sem_mfa):
+def test_curador_com_mfa_publica(client, headers_sem_mfa):
     dados = _enroll(client, headers_sem_mfa)
     _activate(client, headers_sem_mfa, dados["secret"])
 
@@ -204,7 +204,7 @@ def test_engenheiro_nao_precisa_de_mfa_para_operar(client, engineer_headers, pro
 
 
 def test_as_permissoes_exigentes_sao_as_do_plano():
-    assert MFA_REQUIRED_PERMISSIONS == {"org:manage", "catalog:validate"}
+    assert MFA_REQUIRED_PERMISSIONS == {"org:manage", "catalog:validate", "ai:audit"}
 
 
 # --- Remoção -----------------------------------------------------------------

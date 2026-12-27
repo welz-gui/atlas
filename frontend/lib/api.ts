@@ -131,7 +131,8 @@ export type UserRole =
   | "validator"
   | "engineer"
   | "inspector"
-  | "client";
+  | "client"
+  | "curator";
 
 export type ProjectVersionState =
   | "estudo_preliminar"
