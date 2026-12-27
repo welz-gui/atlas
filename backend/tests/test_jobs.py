@@ -776,3 +776,12 @@ def test_cliente_nao_dispara_analise(client, db_session, org, project):
         headers=auth_headers(client, cliente.email),
     )
     assert response.status_code == 403
+
+
+def test_descricao_da_fila_nao_carrega_a_url():
+    """`describe()` vai na resposta de quem enfileira — inclusive do papel `client`."""
+    from app.workers.queue import RedisQueue
+
+    fila = RedisQueue(url="redis://:segredo@redis.interno:6379/0")
+
+    assert fila.describe() == "redis"

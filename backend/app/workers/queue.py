@@ -141,8 +141,8 @@ class RedisQueue(QueueBackend):
     def acknowledge(self, job_id: str, queue: str = "default") -> None:
         self.client.lrem(self._processing_key(queue), 1, job_id)
 
-    def describe(self) -> str:
-        return f"redis ({self.url})"
+    # Sem `describe()` próprio: a descrição vai em resposta da API, e a URL
+    # carrega endereço interno e senha.
 
 
 _BACKENDS = {"inline": InlineQueue, "redis": RedisQueue}

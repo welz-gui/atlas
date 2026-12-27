@@ -141,6 +141,7 @@ class Settings(BaseSettings):
         "SECRET_KEY",
         "SECRET_KEY_PREVIOUS",
         "DATABASE_URL",
+        "REDIS_URL",
         "S3_ACCESS_KEY",
         "S3_SECRET_KEY",
         "ANTHROPIC_API_KEY",

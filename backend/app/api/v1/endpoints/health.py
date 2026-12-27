@@ -55,7 +55,9 @@ def _check_storage() -> Dict[str, Any]:
     try:
         from app.services.storage import get_storage
 
-        return {"status": "ok", "backend": get_storage().describe()}
+        # `name`, e não `describe()`: a sonda responde sem login, e o caminho
+        # do disco ou o nome do bucket não são assunto de quem está de fora.
+        return {"status": "ok", "backend": get_storage().name}
     except Exception:  # noqa: BLE001
         return {"status": "falhou", "detail": "armazenamento indisponível"}
 
