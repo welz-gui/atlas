@@ -567,7 +567,7 @@ function RuleDetailModal({
 
         {!canValidate && (
           <p className="text-[11px] text-slate-500 pt-3 border-t border-slate-800">
-            Somente usuários com papel de validador técnico podem publicar regras.
+            O catálogo é compartilhado por todas as organizações. Somente o curador pode publicar regras.
           </p>
         )}
 

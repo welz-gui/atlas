@@ -66,7 +66,7 @@ def test_descoberta_nao_rebaixa_documento_validado(db_session):
 
 
 def test_endpoint_exige_validador_e_registra_trabalho(
-    client, engineer_headers, validator_headers
+    client, engineer_headers, curator_headers
 ):
     assert client.post(
         "/api/v1/catalog/jobs/discovery", headers=engineer_headers
@@ -80,7 +80,7 @@ def test_endpoint_exige_validador_e_registra_trabalho(
     }
     try:
         response = client.post(
-            "/api/v1/catalog/jobs/discovery", headers=validator_headers
+            "/api/v1/catalog/jobs/discovery", headers=curator_headers
         )
     finally:
         HANDLERS[JobType.DESCOBERTA_REGULATORIA] = original
@@ -90,10 +90,10 @@ def test_endpoint_exige_validador_e_registra_trabalho(
     assert response.json()["job"]["result"]["created"] == 2
 
 
-def test_endpoint_recusa_jurisdicao_sem_fontes(client, validator_headers):
+def test_endpoint_recusa_jurisdicao_sem_fontes(client, curator_headers):
     response = client.post(
         "/api/v1/catalog/jobs/discovery?jurisdiction=BR-SP-3550308",
-        headers=validator_headers,
+        headers=curator_headers,
     )
     assert response.status_code == 422
     assert "fontes oficiais" in response.json()["detail"]
@@ -110,7 +110,7 @@ def test_descoberta_de_arroio_inclui_fontes_nacionais_e_municipais(db_session):
     }
 
 
-def test_endpoint_usa_municipio_do_projeto(client, engineer_headers, validator_headers):
+def test_endpoint_usa_municipio_do_projeto(client, engineer_headers, curator_headers):
     project = client.post(
         "/api/v1/projects", headers=engineer_headers,
         json={"name": "Projeto Arroio", "city_ibge": "BR-RS-4301008", "city_name": "Arroio do Meio", "state": "RS"},
@@ -121,7 +121,7 @@ def test_endpoint_usa_municipio_do_projeto(client, engineer_headers, validator_h
     }
     try:
         response = client.post(
-            f"/api/v1/catalog/jobs/discovery?project_id={project['id']}", headers=validator_headers,
+            f"/api/v1/catalog/jobs/discovery?project_id={project['id']}", headers=curator_headers,
         )
     finally:
         HANDLERS[JobType.DESCOBERTA_REGULATORIA] = original

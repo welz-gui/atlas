@@ -79,8 +79,12 @@ PERMISSIONS: Dict[str, Set[str]] = {
     "document:read": _ALL_ROLES,
     "document:write": _OPERATORS | {UserRole.INSPECTOR},
     "catalog:read": _ALL_ROLES,
-    # §7.5 — publicar regra é ato técnico com responsável identificado.
-    "catalog:validate": {UserRole.OWNER, UserRole.ADMIN, UserRole.VALIDATOR},
+    # §7.5 — publicar regra é ato técnico com responsável identificado. O
+    # catálogo é compartilhado: papel de organização não o altera, porque
+    # qualquer um cria a própria organização.
+    "catalog:validate": {UserRole.CURATOR},
+    # Proveniência das consultas à IA: dado da própria organização.
+    "ai:audit": {UserRole.OWNER, UserRole.ADMIN, UserRole.VALIDATOR},
     "protocol:read": _ALL_ROLES,
     "protocol:write": _OPERATORS,
     "field:read": _ALL_ROLES,
@@ -96,13 +100,14 @@ PERMISSIONS: Dict[str, Set[str]] = {
 #:
 #: A exigência recai sobre a **ação**, não sobre o login. Bloquear a entrada de
 #: quem ainda não cadastrou o MFA trancaria para fora todo `owner` e
-#: `validator` existente no instante do deploy; exigir na ação deixa a pessoa
+#: `curator` existente no instante do deploy; exigir na ação deixa a pessoa
 #: entrar, cadastrar e seguir.
 #:
-#: São as duas do §8.1: publicar regra e gerir a organização. `inspector` fica
+#: São as duas do §8.1 — publicar regra e gerir a organização — e a leitura das
+#: perguntas feitas à IA, que podem conter dado pessoal. `inspector` fica
 #: de fora de propósito — telefone de canteiro com MFA é atrito que empurra
 #: para senha compartilhada, que é pior que a ausência do fator.
-MFA_REQUIRED_PERMISSIONS = {"org:manage", "catalog:validate"}
+MFA_REQUIRED_PERMISSIONS = {"org:manage", "catalog:validate", "ai:audit"}
 
 
 def permission_requires_mfa(permission: str) -> bool:

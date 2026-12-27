@@ -117,16 +117,21 @@ integração com S3 e clamd, e testes e build do frontend.
 
 | Papel | Pode |
 |---|---|
-| `owner` / `admin` | Tudo, incluindo gestão de usuários e retenção |
-| `validator` | Publicar regras no catálogo; extrair rascunhos por IA |
+| `owner` / `admin` | Tudo na própria organização, incluindo gestão de usuários e retenção |
+| `validator` | Métricas e proveniência da IA da própria organização |
 | `engineer` | Projetos, versões, documentos, tramitação, obra |
 | `inspector` | Campo: diário, tarefas, documentos |
 | `client` | Somente o portal de acompanhamento (§8.22) |
+| `curator` | Publicar regras no catálogo; extrair rascunhos por IA |
+
+O catálogo é um só para todas as organizações, e o cadastro é aberto. Por isso
+`curator` não se atribui pela API nem pela gestão da organização: vem de
+`python grant_curator.py`, na operação da plataforma (ver `docs/OPERACAO.md`).
 
 A matriz vive em `backend/app/core/security.py`. O frontend espelha uma cópia
 apenas para esconder botões — quem decide é sempre o servidor.
 
-**`catalog:validate` e `org:manage` exigem segundo fator ativo.** Quem tem esses
+**`catalog:validate`, `org:manage` e `ai:audit` exigem segundo fator ativo.** Quem tem esses
 papéis entra e lê normalmente, mas só publica regra ou gere a organização depois
 de cadastrar o MFA em `POST /auth/mfa/enroll`. `engineer` e `inspector` ficam de
 fora de propósito: telefone de canteiro com MFA é atrito que empurra para senha
@@ -180,7 +185,7 @@ versionar o cadastro inicial de um município em revisão de código:
 `vigente`; só `vigente` **com validador registrado** pode ir a laudo entregue
 ao cliente.
 
-**Para publicar uma regra** (tela `/catalog`, papel `validator`): cadastrar a
+**Para publicar uma regra** (tela `/catalog`, papel `curator`): cadastrar a
 norma de origem, conferir o texto legal, informar o artigo e publicar. O
 sistema recusa a publicação sem documento **e** artigo — sem eles a fonte
 permanece não verificada. Cada transição fica registrada em
@@ -208,7 +213,7 @@ Com `AI_PROVIDER=anthropic`, três invariantes governam o comportamento:
 
 Toda chamada fica em `ai_interactions`: quem perguntou, qual modelo respondeu,
 quais regras entraram como contexto, quais foram citadas, tokens e latência.
-Consultável em `GET /ai/interactions` pelo papel `validator`.
+Consultável em `GET /ai/interactions` por `owner`, `admin` e `validator`.
 
 ---
 

@@ -172,7 +172,7 @@ def extract_rule_drafts(
 @router.get("/ai/interactions", response_model=List[dict])
 def list_ai_interactions(
     limit: int = 50,
-    user: User = Depends(require_permission("catalog:validate")),
+    user: User = Depends(require_permission("ai:audit")),
     db: Session = Depends(get_db),
 ):
     """Proveniência das consultas ao modelo (§3.5).
