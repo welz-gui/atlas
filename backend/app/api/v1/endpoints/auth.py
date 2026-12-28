@@ -133,7 +133,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     # A linha fica travada até a resposta: tentativas simultâneas passariam todas
     # pelo limite antes de a primeira ser contada.
     user = (
-        db.query(User).filter(User.email == payload.email.lower()).first()
+        db.query(User).filter(User.email == payload.email.lower()).with_for_update().first()
     )
 
     # Mesma resposta para e-mail inexistente, senha errada e conta bloqueada:
