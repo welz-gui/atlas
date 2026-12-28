@@ -1,5 +1,8 @@
 from fastapi import FastAPI
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 import logging
 import time
@@ -134,6 +137,17 @@ async def tenant_scope(request, call_next):
     """
     with organization_scope(None):
         return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    """O 422 padrão, sem ecoar o que foi enviado.
+
+    O corpo recusado pode ser uma senha, e pode ser `Infinity` — que não cabe
+    em JSON e transformava a recusa em 500.
+    """
+    erros = [{k: v for k, v in erro.items() if k != "input"} for erro in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(erros)})
 
 
 app.include_router(api_router, prefix=settings.API_V1_STR)

@@ -1,6 +1,6 @@
 from fastapi import Form
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 from datetime import datetime
 
 # =============================================================================
@@ -70,6 +70,12 @@ class SignupRequest(BaseModel):
 # Versões de projeto
 # =============================================================================
 
+#: Medida que uma obra pode ter: nem negativa, nem infinita, nem NaN. Sem o
+#: limite, o motor compararia o valor impossível e o daria por conforme.
+Medida = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Contagem = Annotated[int, Field(ge=0)]
+
+
 class ProjectParameters(BaseModel):
     """Parâmetros urbanísticos.
 
@@ -79,14 +85,14 @@ class ProjectParameters(BaseModel):
 
     zone: Optional[str] = None
     building_type: Optional[str] = None
-    lot_area: Optional[float] = None
-    built_area: Optional[float] = None
-    floors: Optional[int] = None
-    front_setback: Optional[float] = None
-    side_setback: Optional[float] = None
-    rear_setback: Optional[float] = None
-    permeability_rate: Optional[float] = None
-    parking_spaces: Optional[int] = None
+    lot_area: Optional[Annotated[float, Field(gt=0, allow_inf_nan=False)]] = None
+    built_area: Optional[Medida] = None
+    floors: Optional[Contagem] = None
+    front_setback: Optional[Medida] = None
+    side_setback: Optional[Medida] = None
+    rear_setback: Optional[Medida] = None
+    permeability_rate: Optional[Annotated[Medida, Field(le=100)]] = None
+    parking_spaces: Optional[Contagem] = None
 
 
 class ProjectVersionCreate(ProjectParameters):
