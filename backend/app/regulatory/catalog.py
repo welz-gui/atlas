@@ -398,6 +398,14 @@ class RegulatoryCatalog:
         return "|".join(versions) or "desconhecida"
 
 
+def iso_date(value: Any) -> str:
+    """Data no formato do banco, ou `ValueError`: vigência ilegível não se ignora."""
+    try:
+        return date.fromisoformat(str(value)).isoformat()
+    except ValueError:
+        raise ValueError(f"Data inválida '{value}': use o formato AAAA-MM-DD.") from None
+
+
 def _validate_seed_rule(raw: Dict[str, Any], filename: str) -> None:
     rule_id = raw.get("rule_id")
     if not rule_id:
@@ -410,6 +418,13 @@ def _validate_seed_rule(raw: Dict[str, Any], filename: str) -> None:
     severity = raw.get("severity", Severity.BLOQUEIO)
     if severity not in (Severity.BLOQUEIO, Severity.ALERTA):
         raise ValueError(f"{filename}/{rule_id}: severidade inválida '{severity}'")
+
+    for field_name in ("effective_from", "effective_until"):
+        if raw.get(field_name) is not None:
+            try:
+                raw[field_name] = iso_date(raw[field_name])
+            except ValueError as exc:
+                raise ValueError(f"{filename}/{rule_id}: `{field_name}`: {exc}") from None
 
     check = raw.get("check")
     if check is not None:

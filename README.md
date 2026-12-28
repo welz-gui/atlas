@@ -158,7 +158,8 @@ Os parâmetros urbanísticos pertencem a `ProjectVersion`, não ao projeto:
 
 Regras vivem na tabela `regulatory_rules`. Os arquivos de
 `backend/app/regulatory/data/*.yaml` são **semente de importação**, úteis para
-versionar o cadastro inicial de um município em revisão de código:
+versionar o cadastro inicial de um município em revisão de código. Reimportar só
+atualiza regra em validação; a que o curador já decidiu fica como está:
 
 ```yaml
 - rule_id: lajeado_recuo_frontal_z2

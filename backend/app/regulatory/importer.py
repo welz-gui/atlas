@@ -1,9 +1,9 @@
 """Importação do catálogo de semente (YAML) para o banco.
 
-Idempotente por `(jurisdiction, rule_key)`. Regras já promovidas a `vigente`
-por um validador **não são sobrescritas**: quem publicou assume a
-responsabilidade técnica, e uma reimportação de arquivo não pode desfazer isso
-silenciosamente.
+Idempotente por `(jurisdiction, rule_key)`. Só atualiza o que ainda está
+`em_validacao`: publicar, suspender, revogar ou rejeitar é decisão do curador, e
+uma reimportação de arquivo não pode desfazê-la silenciosamente. Para receber o
+texto novo do arquivo, a regra precisa antes ser reaberta.
 """
 
 from __future__ import annotations
@@ -16,9 +16,7 @@ from app.models.domain import RegulatoryRule
 from app.regulatory.catalog import RegulatoryCatalog, RuleState
 
 
-def import_seed_catalog(
-    db: Session, overwrite_validated: bool = False
-) -> Dict[str, int]:
+def import_seed_catalog(db: Session) -> Dict[str, int]:
     """Sincroniza os YAML de semente com a tabela `regulatory_rules`."""
     summary = {"created": 0, "updated": 0, "skipped_validated": 0}
 
@@ -41,11 +39,7 @@ def import_seed_catalog(
             rule_key = raw["rule_id"]
             existing = existing_rules.get(rule_key)
 
-            if (
-                existing
-                and existing.state == RuleState.VIGENTE
-                and not overwrite_validated
-            ):
+            if existing and existing.state != RuleState.EM_VALIDACAO:
                 summary["skipped_validated"] += 1
                 continue
 
