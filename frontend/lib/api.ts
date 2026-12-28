@@ -664,6 +664,10 @@ export function deactivateUser(userId: string): Promise<CurrentUser> {
   return request<CurrentUser>(`/users/${userId}/deactivate`, { method: "PATCH" });
 }
 
+export function reactivateUser(userId: string): Promise<CurrentUser> {
+  return request<CurrentUser>(`/users/${userId}/reactivate`, { method: "PATCH" });
+}
+
 export function fetchClientProjects(userId: string): Promise<{ project_ids: string[] }> {
   return request<{ project_ids: string[] }>(`/users/${userId}/projects`);
 }

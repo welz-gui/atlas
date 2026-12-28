@@ -9,6 +9,7 @@ import {
   deactivateUser,
   fetchClientProjects,
   fetchUsers,
+  reactivateUser,
   setClientProjects,
 } from "@/lib/api";
 import UsersPage from "./page";
@@ -19,6 +20,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   deactivateUser: vi.fn(),
   fetchClientProjects: vi.fn(),
   fetchUsers: vi.fn(),
+  reactivateUser: vi.fn(),
   setClientProjects: vi.fn(),
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
@@ -110,5 +112,30 @@ describe("UsersPage", () => {
     confirmar.mockReturnValue(true);
     await user.click(botoes[0]);
     expect(await screen.findByText("Desativado")).toBeInTheDocument();
+  });
+
+  it("reativa quem estava desativado", async () => {
+    vi.mocked(fetchUsers).mockResolvedValue([
+      DONA,
+      { ...(CLIENTE as object), is_active: false } as never,
+    ]);
+    vi.mocked(reactivateUser).mockResolvedValue(CLIENTE);
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    await user.click(await screen.findByRole("button", { name: "Reativar" }));
+
+    expect(reactivateUser).toHaveBeenCalledWith("cli");
+    expect(await screen.findByRole("button", { name: "Desativar" })).toBeInTheDocument();
+    expect(screen.queryByText("Desativado")).not.toBeInTheDocument();
+  });
+
+  it("mostra o motivo quando o servidor recusa desativar", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(deactivateUser).mockRejectedValue(new ApiError("409", 409, "É o único responsável."));
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    await user.click(await screen.findByRole("button", { name: "Desativar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("É o único responsável.");
   });
 });

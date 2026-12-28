@@ -67,6 +67,48 @@ def test_usuario_desativado_perde_acesso(client, db_session, engineer):
     assert client.get("/api/v1/projects", headers=headers).status_code == 401
 
 
+def test_reativar_devolve_o_acesso_mas_nao_a_sessao_antiga(client, db_session, org, engineer):
+    dono = auth_headers(client, make_user(db_session, org, UserRole.OWNER).email)
+    antiga = auth_headers(client, engineer.email)
+    rota = f"/api/v1/users/{engineer.id}"
+
+    assert client.patch(f"{rota}/deactivate", headers=dono).json()["is_active"] is False
+    login = {"email": engineer.email, "password": TEST_PASSWORD}
+    assert client.post("/api/v1/auth/login", json=login).status_code == 403
+
+    assert client.patch(f"{rota}/reactivate", headers=dono).json()["is_active"] is True
+    assert client.get("/api/v1/projects", headers=antiga).status_code == 401
+    nova = auth_headers(client, engineer.email)
+    assert client.get("/api/v1/projects", headers=nova).status_code == 200
+
+
+def test_reativar_e_so_de_quem_gere_a_organizacao(client, db_session, org, engineer_headers):
+    alvo = make_user(db_session, org, UserRole.INSPECTOR)
+    alvo.is_active = False
+    db_session.commit()
+    vizinho = make_user(db_session, make_org(db_session, "Concorrente S.A."), UserRole.OWNER)
+    rota = f"/api/v1/users/{alvo.id}/reactivate"
+
+    assert client.patch(rota, headers=engineer_headers).status_code == 403
+    assert client.patch(rota, headers=auth_headers(client, vizinho.email)).status_code == 404
+    db_session.refresh(alvo)
+    assert alvo.is_active is False
+
+
+def test_ultimo_responsavel_nao_e_desativado(client, db_session, org):
+    primeiro = make_user(db_session, org, UserRole.OWNER)
+    # Responsável de outra organização, ou já desativado, não conta.
+    make_user(db_session, make_org(db_session, "Concorrente S.A."), UserRole.OWNER)
+    segundo = make_user(db_session, org, UserRole.OWNER, "segundo@atlas-qa.com")
+    admin = auth_headers(client, make_user(db_session, org, UserRole.ADMIN).email)
+
+    assert client.patch(f"/api/v1/users/{segundo.id}/deactivate", headers=admin).status_code == 200
+    recusa = client.patch(f"/api/v1/users/{primeiro.id}/deactivate", headers=admin)
+    assert recusa.status_code == 409
+    db_session.refresh(primeiro)
+    assert primeiro.is_active is True
+
+
 def test_senha_nao_e_persistida_em_claro(db_session, engineer):
     assert engineer.password_hash != TEST_PASSWORD
     assert engineer.password_hash.startswith("$argon2")
