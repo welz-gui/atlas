@@ -19,7 +19,7 @@ function retryDecision(failureCount: number, error: unknown): boolean {
   const cliente = createQueryClient();
   const retry = cliente.getDefaultOptions().queries?.retry;
   if (typeof retry !== "function") throw new Error("retry deveria ser função");
-  return retry(failureCount, error) as boolean;
+  return retry(failureCount, error as Error) as boolean;
 }
 
 describe("cliente de consultas", () => {

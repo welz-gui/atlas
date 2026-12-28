@@ -80,7 +80,7 @@ describe("AppShell", () => {
 
   it("renders children without shell when route is /login, even if user is authenticated", () => {
     vi.mocked(useAuth).mockReturnValue({
-      user: { id: "1", name: "User", email: "user@example.com", role: "admin", organization_id: "org1" },
+      user: { id: "1", name: "User", email: "user@example.com", role: "admin", organization_id: "org1", is_active: true, created_at: "2026-01-01T00:00:00" },
       isLoading: false,
       error: null,
       signIn: vi.fn(),
@@ -103,7 +103,7 @@ describe("AppShell", () => {
 
   it("renders shell components and children when user is authenticated and not on /login", () => {
     vi.mocked(useAuth).mockReturnValue({
-      user: { id: "1", name: "User", email: "user@example.com", role: "admin", organization_id: "org1" },
+      user: { id: "1", name: "User", email: "user@example.com", role: "admin", organization_id: "org1", is_active: true, created_at: "2026-01-01T00:00:00" },
       isLoading: false,
       error: null,
       signIn: vi.fn(),

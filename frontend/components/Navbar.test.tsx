@@ -1,6 +1,6 @@
 import { render, screen, waitFor, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import Navbar from "./Navbar";
 import { fetchOrganization } from "@/lib/api";
 import { useAuth, ROLE_LABELS } from "@/lib/auth";
