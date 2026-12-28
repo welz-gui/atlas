@@ -264,7 +264,7 @@ app/
 `protocol_processes`, `protocol_requirements`, `protocol_events`,
 `ai_interactions`, `job_records`, `eap_items`, `task_items`, `daily_logs`.
 
-**Frontend** (Next.js 14 App Router + TypeScript + Tailwind + TanStack Query):
+**Frontend** (Next.js 16 App Router + TypeScript + Tailwind + TanStack Query):
 `/login`, `/`, `/projects`, `/approvals`, `/catalog`, `/protocol`,
 `/documents`, `/plan`, `/daily-log`, `/ai`, `/portal`. PWA com service worker e
 fila offline. Sessenta e cinco testes em oito arquivos: cliente HTTP, camada
