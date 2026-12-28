@@ -221,26 +221,12 @@ jobs:
     # é aceitável para um servidor descartável de teste — e é dívida assumida.
     # Quando a Bitnami retirar também esta, o caminho é um servidor S3
     # mantido, não outro espelho do MinIO.
-    services:
-      clamav:
-        image: clamav/clamav:latest
-        ports:
-          - 3310:3310
-        options: >-
-          --health-cmd "clamdcheck.sh"
-          --health-interval 15s
-          --health-timeout 10s
-          --health-retries 30
-          --health-start-period 120s
-
     env:
       S3_ENDPOINT_URL: http://localhost:9000
       S3_BUCKET: atlas-integracao
       S3_REGION: us-east-1
       AWS_ACCESS_KEY_ID: atlas_minio
       AWS_SECRET_ACCESS_KEY: atlas_minio_secret
-      ANTIVIRUS_BACKEND: clamav
-      ANTIVIRUS_HOST: 127.0.0.1
       ANTIVIRUS_PORT: "3310"
 
     steps:
@@ -272,6 +258,31 @@ jobs:
           echo "::error::MinIO não respondeu."
           docker logs minio
           exit 1
+
+      - name: Subir o clamd da composição de produção
+        # Qual antivírus e em que serviço vêm da configuração que a API recebe
+        # em produção. Se ela deixar de apontar para um, os testes abaixo pulam,
+        # e o passo seguinte reprova.
+        shell: bash
+        working-directory: .
+        env:
+          SECRET_KEY: ci
+          DATABASE_URL: ci
+          BACKEND_CORS_ORIGINS: ci
+          PUBLIC_BASE_URL: ci
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        run: |
+          set -euo pipefail
+          compose() { docker compose -f docker-compose.prod.yml "$@"; }
+          da_api() { compose config --format json | jq -r ".services.api.environment.$1 // empty"; }
+
+          servico=$(da_api ANTIVIRUS_HOST)
+          compose up -d --wait --wait-timeout 420 "$servico" || { compose logs "$servico"; exit 1; }
+          ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(compose ps -q "$servico")")
+          echo "ANTIVIRUS_BACKEND=$(da_api ANTIVIRUS_BACKEND)" >> "$GITHUB_ENV"
+          echo "ANTIVIRUS_HOST=$ip" >> "$GITHUB_ENV"
 
       - name: Exercitar S3 e clamd
         shell: bash

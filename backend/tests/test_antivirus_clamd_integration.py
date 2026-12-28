@@ -15,9 +15,11 @@ cadeia completa não fique no repositório e dispare varreduras alheias.
 """
 
 import os
+import zipfile
 
 import pytest
 
+from app.core.config import settings
 from app.services.antivirus import ClamAVScanner, ScanStatus
 
 BACKEND = os.environ.get("ANTIVIRUS_BACKEND", "")
@@ -87,6 +89,16 @@ def test_arquivo_grande_atravessa_o_instream(scanner, tmp_path):
     resultado = scanner.scan_file(_arquivo(tmp_path, "grande.pdf", conteudo))
 
     assert resultado.status == ScanStatus.LIMPO
+
+
+def test_arquivo_no_limite_de_envio_e_examinado_ate_o_fim(scanner, tmp_path):
+    """Acima do próprio limite, o clamd responde `OK` sem ter olhado o arquivo."""
+    caminho = tmp_path / "no-limite.zip"
+    with zipfile.ZipFile(caminho, "w") as pacote:
+        pacote.writestr("planta.bin", os.urandom((settings.MAX_UPLOAD_MB - 1) * 1024 * 1024))
+        pacote.writestr("eicar.txt", EICAR)
+
+    assert scanner.scan_file(str(caminho)).status == ScanStatus.INFECTADO
 
 
 def test_eicar_com_espaco_ao_fim_ainda_e_reconhecido(scanner, tmp_path):
