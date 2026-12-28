@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+from urllib.parse import unquote
 
 import pytest
 
@@ -56,6 +57,61 @@ def test_path_traversal_windows_backslash_e_limpo(
     )
     assert response_quote.status_code == 201, response_quote.text
     assert response_quote.json()["original_filename"] == "arquivo_malicioso.pdf"
+
+
+@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer invalido"}])
+def test_sem_sessao_o_arquivo_nem_e_lido(client, project, upload_dir, monkeypatch, headers):
+    """O FastAPI grava o corpo em arquivo temporário antes de conferir o acesso."""
+    from starlette import formparsers
+
+    lidos = []
+    original = formparsers.SpooledTemporaryFile
+
+    def registra(*args, **kwargs):
+        lidos.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(formparsers, "SpooledTemporaryFile", registra)
+
+    response = _upload(client, headers, project["id"], "prancha.pdf")
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+    assert lidos == []
+
+
+@pytest.mark.parametrize(
+    "nome", ["prancha.pdf", "Planta – térreo.pdf", "obra 🏗.pdf", "100% final;v=2.pdf"]
+)
+def test_download_devolve_o_nome_original(
+    client, engineer_headers, project, upload_dir, nome
+):
+    documento = _upload(client, engineer_headers, project["id"], nome).json()
+
+    response = client.get(
+        f"/api/v1/documents/{documento['id']}/download", headers=engineer_headers
+    )
+
+    assert response.status_code == 200
+    tipo, _, codificado = response.headers["content-disposition"].partition("; filename*=UTF-8''")
+    assert tipo == "attachment"
+    assert codificado.isascii() and ";" not in codificado
+    assert unquote(codificado) == nome
+
+
+def test_qrcode_aceita_versao_com_qualquer_caractere(
+    client, engineer_headers, project, upload_dir
+):
+    documento = _upload(
+        client, engineer_headers, project["id"], "prancha.pdf", version="v2 – revisão"
+    ).json()
+
+    response = client.get(
+        f"/api/v1/documents/{documento['id']}/qrcode", headers=engineer_headers
+    )
+
+    assert response.status_code == 200
+    assert unquote(response.headers["x-atlas-document-version"]) == "v2 – revisão"
 
 
 def test_extensao_fora_da_allowlist_e_recusada(
