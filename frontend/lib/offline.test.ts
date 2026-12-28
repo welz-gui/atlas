@@ -3,23 +3,11 @@ import { enqueue, listOutbox, subscribeToOutbox, flushOutbox, startOutboxSync, i
 import * as api from "@/lib/api";
 import "fake-indexeddb/auto";
 
-vi.mock("@/lib/api", () => {
-  return {
-    ApiError: class ApiError extends Error {
-      status: number;
-      isOffline: boolean;
-      detail?: string;
-      constructor(message: string, status: number, isOffline = false, detail?: string) {
-        super(message);
-        this.status = status;
-        this.isOffline = isOffline;
-        this.detail = detail;
-      }
-    },
-    createDailyLog: vi.fn(),
-    createProjectTask: vi.fn(),
-  };
-});
+vi.mock("@/lib/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api")>()),
+  createDailyLog: vi.fn(),
+  createProjectTask: vi.fn(),
+}));
 
 describe("offline sync hook/functions", () => {
   beforeEach(async () => {
