@@ -130,7 +130,7 @@ def test_tabelas_de_negocio_estao_com_force_rls():
             text(
                 "SELECT relname, relrowsecurity, relforcerowsecurity "
                 "FROM pg_class WHERE relname IN "
-                "('projects','documents','analysis_runs','daily_logs')"
+                "('projects','documents','analysis_runs','daily_logs','project_clients')"
             )
         ).all()
     engine.dispose()

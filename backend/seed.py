@@ -21,6 +21,7 @@ from app.models.domain import (
     EAPItem,
     Organization,
     Project,
+    ProjectClient,
     ProjectVersionState,
     ProtocolProcess,
     ProtocolRequirement,
@@ -407,6 +408,11 @@ def seed_db() -> None:
 
         project1, project2, project3 = _seed_projects(db, org, engineer)
         _seed_documents_and_processes(db, org, engineer, project1, project2)
+        db.add(
+            ProjectClient(
+                user_id=users["client"].id, project_id=project1.id, organization_id=org.id
+            )
+        )
         _seed_construction_management(db, org, engineer, project1)
 
         print("\nSeed concluído.")

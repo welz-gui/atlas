@@ -121,7 +121,7 @@ integração com S3 e clamd, e testes e build do frontend.
 | `validator` | Métricas e proveniência da IA da própria organização |
 | `engineer` | Projetos, versões, documentos, tramitação, obra |
 | `inspector` | Campo: diário, tarefas, documentos |
-| `client` | Somente o portal de acompanhamento (§8.22) |
+| `client` | Somente o portal de acompanhamento (§8.22), nas obras a que foi vinculado |
 | `curator` | Publicar regras no catálogo; extrair rascunhos por IA |
 
 O catálogo é um só para todas as organizações, e o cadastro é aberto. Por isso
@@ -271,6 +271,7 @@ restritos à organização do usuário.
 | `POST` | `/api/v1/ai/rule-drafts` | Rascunhos de regra por IA (validator) |
 | `GET` | `/api/v1/ai/interactions` | Proveniência das chamadas ao modelo |
 | `GET` | `/api/v1/portal/projects` | Visão de acompanhamento do cliente (§8.22) |
+| `PUT` | `/api/v1/users/{id}/projects` | Define as obras que um `client` vê; sem vínculo, nenhuma |
 | `POST` | `/api/v1/daily-logs/{id}/sign` | Assina o diário: quem, quando e hash do conteúdo |
 | `GET` | `/api/v1/metrics` | Métricas do §11 e o veredicto do Portão 0 → 1 |
 | `POST` | `/api/v1/auth/mfa/enroll` | Inicia o cadastro do segundo fator |

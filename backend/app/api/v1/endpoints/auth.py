@@ -18,8 +18,16 @@ from app.core.security import (
     role_has_permission,
     verify_password,
 )
-from app.models.domain import MFARecoveryCode, Organization, User, UserRole
+from app.models.domain import (
+    MFARecoveryCode,
+    Organization,
+    Project,
+    ProjectClient,
+    User,
+    UserRole,
+)
 from app.schemas.domain import (
+    ClientProjects,
     MFAActivateRequest,
     MFAActivateResponse,
     MFADisableRequest,
@@ -182,6 +190,54 @@ def deactivate_user(
     db.commit()
     db.refresh(target)
     return target
+
+
+def _get_client_or_404(db: Session, user_id: str, user: User) -> User:
+    target = tenant_query(db, User, user).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    if target.role != UserRole.CLIENT:
+        raise HTTPException(
+            status_code=422,
+            detail="Só o papel 'client' é vinculado a empreendimento.",
+        )
+    return target
+
+
+@router.get("/users/{user_id}/projects", response_model=ClientProjects)
+def read_client_projects(
+    user_id: str,
+    user: User = Depends(require_permission("org:manage")),
+    db: Session = Depends(get_db),
+):
+    target = _get_client_or_404(db, user_id, user)
+    links = tenant_query(db, ProjectClient, user).filter(ProjectClient.user_id == target.id)
+    return ClientProjects(project_ids=sorted(link.project_id for link in links))
+
+
+@router.put("/users/{user_id}/projects", response_model=ClientProjects)
+def set_client_projects(
+    user_id: str,
+    payload: ClientProjects,
+    user: User = Depends(require_permission("org:manage")),
+    db: Session = Depends(get_db),
+):
+    """Define a lista completa: o que não vier deixa de aparecer para o cliente."""
+    target = _get_client_or_404(db, user_id, user)
+    wanted = set(payload.project_ids)
+    found = tenant_query(db, Project, user).filter(Project.id.in_(wanted)).count()
+    if found != len(wanted):
+        raise HTTPException(status_code=404, detail="Empreendimento não encontrado.")
+
+    tenant_query(db, ProjectClient, user).filter(ProjectClient.user_id == target.id).delete()
+    db.add_all(
+        ProjectClient(
+            user_id=target.id, project_id=project_id, organization_id=user.organization_id
+        )
+        for project_id in wanted
+    )
+    db.commit()
+    return ClientProjects(project_ids=sorted(wanted))
 
 
 # =============================================================================
