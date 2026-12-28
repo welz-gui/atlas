@@ -64,6 +64,22 @@ def test_protocolo_atualiza_o_licenciamento_do_projeto(
     assert projeto["licensing_status"] == ProtocolStatus.PROTOCOLADO
 
 
+def _licenciamento(client, headers, project_id):
+    return client.get(f"/api/v1/projects/{project_id}", headers=headers).json()["licensing_status"]
+
+
+def test_editar_o_projeto_nao_muda_o_licenciamento(client, engineer_headers, project):
+    """A situação aparece para o cliente no portal; só o protocolo pode mudá-la."""
+    response = client.patch(
+        f"/api/v1/projects/{project['id']}",
+        headers=engineer_headers,
+        json={"name": "Nome novo", "licensing_status": ProtocolStatus.APROVADO},
+    )
+    assert response.status_code == 200
+    assert response.json()["name"] == "Nome novo"
+    assert _licenciamento(client, engineer_headers, project["id"]) == "nao_iniciado"
+
+
 def test_exigencia_prevista_pelo_motor_e_marcada(client, engineer_headers, process):
     """O item já apontado como não conforme conta como antecipado (§11)."""
     response = client.post(
@@ -108,7 +124,9 @@ def test_exigencia_sem_vinculo_nao_entra_na_metrica(client, engineer_headers, pr
     assert response.json()["was_predicted"] is None
 
 
-def test_exigencia_muda_a_situacao_para_notificado(client, engineer_headers, process):
+def test_exigencia_muda_a_situacao_para_notificado(
+    client, engineer_headers, project_com_bloqueio, process
+):
     client.post(
         f"/api/v1/protocols/{process['id']}/requirements",
         headers=engineer_headers,
@@ -120,6 +138,30 @@ def test_exigencia_muda_a_situacao_para_notificado(client, engineer_headers, pro
 
     assert detalhe["status"] == ProtocolStatus.NOTIFICADO
     assert detalhe["open_requirements_count"] == 1
+    assert (
+        _licenciamento(client, engineer_headers, project_com_bloqueio["id"])
+        == ProtocolStatus.NOTIFICADO
+    )
+
+
+def test_exigencia_em_processo_encerrado_nao_muda_o_licenciamento(
+    client, engineer_headers, project_com_bloqueio, process
+):
+    client.patch(
+        f"/api/v1/protocols/{process['id']}/status",
+        headers=engineer_headers,
+        json={"status": ProtocolStatus.APROVADO, "description": "Alvará emitido."},
+    )
+    response = client.post(
+        f"/api/v1/protocols/{process['id']}/requirements",
+        headers=engineer_headers,
+        json={"description": "Registro tardio."},
+    )
+    assert response.status_code == 201, response.text
+    assert (
+        _licenciamento(client, engineer_headers, project_com_bloqueio["id"])
+        == ProtocolStatus.APROVADO
+    )
 
 
 def test_responder_exigencia(client, engineer_headers, process):
