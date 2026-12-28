@@ -107,7 +107,7 @@ describe("offline sync hook/functions", () => {
       await enqueue("daily_log", "proj1", { text: "test1" });
       await enqueue("daily_log", "proj1", { text: "test2" });
 
-      vi.mocked(api.createDailyLog).mockRejectedValueOnce(new api.ApiError("Offline", 0, true));
+      vi.mocked(api.createDailyLog).mockRejectedValueOnce(new api.ApiError("Offline", 0));
 
       const report = await flushOutbox();
 
