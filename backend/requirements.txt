@@ -12,7 +12,7 @@ shapely>=2.0.2
 pytest>=8.0.0
 httpx>=0.26.0
 reportlab>=5.0.0
-# Só o reportlab usa. Está aqui pela versão mínima sem falha conhecida.
+# Só o reportlab usa. Está aqui para fixar a versão mínima por segurança.
 pillow>=13.0.0
 passlib[argon2]>=1.7.4
 argon2-cffi>=23.1.0
