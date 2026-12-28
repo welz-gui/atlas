@@ -322,3 +322,67 @@ def test_worker_enxerga_o_projeto_com_papel_restrito(api_restrita):
         assert resultado.status == JobStatus.CONCLUIDO, resultado.error
     finally:
         session.close()
+
+
+def _projeto(client, dono):
+    response = client.post("/api/v1/projects", headers=dono, json={"name": "Obra", "zone": "Z2"})
+    assert response.status_code == 201, response.text
+    return f"/api/v1/projects/{response.json()['id']}"
+
+
+def test_valor_que_nao_cabe_na_coluna_e_recusado(api_restrita):
+    """O SQLite aceita qualquer tamanho; só aqui a recusa aparece."""
+    client, _ = api_restrita
+    dono = _cadastrar(client, "Construtora E")
+
+    for corpo in (
+        {"name": "x" * 300},
+        {"name": "x", "state": "Rio Grande do Sul"},
+        {"name": "x", "floors": 99999999999},
+    ):
+        response = client.post("/api/v1/projects", headers=dono, json=corpo)
+        assert response.status_code == 422, (corpo, response.text)
+
+
+def test_quem_perde_a_disputa_le_o_original_com_papel_restrito(api_restrita, monkeypatch):
+    """Depois do `rollback` a transação é outra, e a organização precisa valer nela."""
+    from app.api.v1.endpoints import daily_log
+
+    client, _ = api_restrita
+    dono = _cadastrar(client, "Construtora F")
+    caminho = _projeto(client, dono) + "/daily-logs"
+    corpo = {"date": "2026-12-01", "activities_done": "a", "client_token": "mesmo"}
+    primeiro = client.post(caminho, headers=dono, json=corpo).json()
+
+    # A primeira conferência não vê o outro envio, como na disputa real.
+    conferir, vistas = daily_log.find_by_client_token, []
+
+    def _cega_na_primeira(*args):
+        vistas.append(1)
+        return None if len(vistas) == 1 else conferir(*args)
+
+    monkeypatch.setattr(daily_log, "find_by_client_token", _cega_na_primeira)
+    segundo = client.post(caminho, headers=dono, json=corpo)
+
+    assert segundo.status_code == 201, segundo.text
+    assert segundo.json()["id"] == primeiro["id"]
+    assert len(client.get(caminho, headers=dono).json()) == 1
+
+
+def test_versoes_simultaneas_nao_viram_erro_interno(api_restrita):
+    from concurrent.futures import ThreadPoolExecutor
+
+    client, _ = api_restrita
+    dono = _cadastrar(client, "Construtora G")
+    caminho = _projeto(client, dono) + "/versions"
+
+    with ThreadPoolExecutor(6) as pool:
+        codigos = list(
+            pool.map(
+                lambda n: client.post(caminho, headers=dono, json={"floors": n}).status_code,
+                range(6),
+            )
+        )
+
+    assert 201 in codigos
+    assert set(codigos) <= {201, 409}

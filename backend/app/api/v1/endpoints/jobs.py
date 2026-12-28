@@ -9,7 +9,7 @@ diferença fique visível em vez de suposta.
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -164,7 +164,7 @@ def enqueue_regulatory_discovery(
 def list_jobs(
     project_id: Optional[str] = None,
     job_status: Optional[str] = None,
-    limit: int = 50,
+    limit: int = Query(50, ge=1),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

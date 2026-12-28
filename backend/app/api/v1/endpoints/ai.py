@@ -12,7 +12,7 @@ por texto do modelo: a citação é resolvida a partir do catálogo, que é a fo
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -171,7 +171,7 @@ def extract_rule_drafts(
 
 @router.get("/ai/interactions", response_model=List[dict])
 def list_ai_interactions(
-    limit: int = 50,
+    limit: int = Query(50, ge=1),
     user: User = Depends(require_permission("ai:audit")),
     db: Session = Depends(get_db),
 ):

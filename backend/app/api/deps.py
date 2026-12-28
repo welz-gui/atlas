@@ -104,6 +104,19 @@ def tenant_query(db: Session, model: Type[ModelT], user: User) -> Query:
     return db.query(model).filter(model.organization_id == user.organization_id)
 
 
+def find_by_client_token(
+    db: Session, model: Type[ModelT], user: User, project_id: str, client_token: Optional[str]
+) -> Optional[ModelT]:
+    """O registro que este mesmo envio de campo já criou, se houver (§3.7)."""
+    if not client_token:
+        return None
+    return (
+        tenant_query(db, model, user)
+        .filter(model.project_id == project_id, model.client_token == client_token)
+        .first()
+    )
+
+
 def get_project_or_404(db: Session, project_id: str, user: User) -> Project:
     """Busca um projeto dentro do tenant.
 

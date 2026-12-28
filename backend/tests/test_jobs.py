@@ -224,6 +224,59 @@ def test_trabalho_recem_publicado_nao_e_republicado(
     assert worker_module.requeue_orphans("default") == 0
 
 
+def _interrompido(db_session, engineer, broker, monkeypatch, *, ha, tentativas=1):
+    """Um trabalho como o deixa um worker que morreu no meio dele."""
+    from app.workers import worker as worker_module
+
+    register("teste_ok")(lambda db, record: {})
+    trabalho = enqueue(db_session, "teste_ok", config=JobConfig(user=engineer, backend=broker))
+    broker.published.clear()
+    trabalho.status = JobStatus.EXECUTANDO
+    trabalho.attempts = tentativas
+    trabalho.started_at = datetime.utcnow() - ha
+    db_session.commit()
+
+    monkeypatch.setattr(worker_module, "get_queue", lambda: broker)
+    monkeypatch.setattr(worker_module, "SessionLocal", lambda: db_session)
+    # O id à parte: `requeue_orphans` fecha a sessão, e o objeto se desliga dela.
+    return worker_module, trabalho.id
+
+
+def test_trabalho_interrompido_volta_para_a_fila(db_session, engineer, broker, monkeypatch):
+    worker, trabalho_id = _interrompido(
+        db_session, engineer, broker, monkeypatch, ha=timedelta(hours=2)
+    )
+
+    assert worker.requeue_orphans("default") == 1
+    assert broker.published == [(trabalho_id, "default")]
+    worker.process_once("default")
+    assert db_session.get(JobRecord, trabalho_id).status == JobStatus.CONCLUIDO
+
+
+def test_trabalho_em_curso_nao_e_tirado_de_quem_o_executa(
+    db_session, engineer, broker, monkeypatch
+):
+    worker, trabalho_id = _interrompido(
+        db_session, engineer, broker, monkeypatch, ha=timedelta(minutes=10)
+    )
+
+    assert worker.requeue_orphans("default") == 0
+    assert db_session.get(JobRecord, trabalho_id).status == JobStatus.EXECUTANDO
+
+
+def test_trabalho_que_derruba_o_worker_nao_volta_para_sempre(
+    db_session, engineer, broker, monkeypatch
+):
+    worker, trabalho_id = _interrompido(
+        db_session, engineer, broker, monkeypatch, ha=timedelta(hours=2), tentativas=3
+    )
+
+    assert worker.requeue_orphans("default") == 0
+    final = db_session.get(JobRecord, trabalho_id)
+    assert final.status == JobStatus.FALHOU
+    assert "interrompido" in final.error
+
+
 # =============================================================================
 # Executores reais
 # =============================================================================

@@ -1012,6 +1012,9 @@ class EAPItem(Base):
 
 class TaskItem(Base):
     __tablename__ = "task_items"
+    __table_args__ = (
+        Index("uq_task_items_client_token", "project_id", "client_token", unique=True),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
     organization_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
@@ -1045,6 +1048,9 @@ class TaskItem(Base):
 
 class DailyLog(Base):
     __tablename__ = "daily_logs"
+    __table_args__ = (
+        Index("uq_daily_logs_client_token", "project_id", "client_token", unique=True),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
     organization_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
