@@ -822,6 +822,8 @@ class MFAEnrollResponse(BaseModel):
 
     secret: str
     provisioning_uri: str
+    #: O mesmo URI em QR Code, para a tela não depender de serviço externo.
+    qr_svg: str
     note: str = (
         "Leia o URI no aplicativo autenticador e confirme em "
         "POST /auth/mfa/activate. Enquanto não confirmar, o segundo fator não "

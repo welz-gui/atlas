@@ -41,14 +41,14 @@ app = FastAPI(
 # frontend passar a propagar a correlação de requisição (§12).
 #
 # `allow_methods=["*"]` expande, dentro do Starlette, para o conjunto fixo de
-# verbos HTTP — não é o problema. Mas a API não expõe `PUT` nem `DELETE` hoje;
+# verbos HTTP — não é o problema. Mas a API não expõe `DELETE` hoje;
 # declarar só o que existe é o que falha primeiro quando um endpoint novo
 # esquecer de expor o próprio método.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[str(origin).rstrip("/") for origin in settings.BACKEND_CORS_ORIGINS],
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "X-Request-Id"],
     expose_headers=[
         "X-Atlas-Publishable",

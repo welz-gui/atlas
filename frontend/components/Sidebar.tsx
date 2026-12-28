@@ -14,6 +14,8 @@ import {
   LayoutDashboard,
   ScrollText,
   Search,
+  ShieldCheck,
+  Users,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
@@ -23,6 +25,8 @@ type NavItem = {
   icon: typeof LayoutDashboard;
   permission?: string;
 };
+
+const ACCOUNT: NavItem = { name: "Segurança da conta", href: "/account", icon: ShieldCheck };
 
 const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
   {
@@ -52,12 +56,19 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { name: "Diário de Obra", href: "/daily-log", icon: ClipboardList },
     ],
   },
+  {
+    title: "Organização",
+    items: [
+      { name: "Usuários", href: "/users", icon: Users, permission: "org:manage" },
+      ACCOUNT,
+    ],
+  },
 ];
 
 /**
  * Navegação do papel `client` (§8.22).
  *
- * O portal é o que existe para o contratante — e é o único item que ele vê.
+ * O portal é o que existe para o contratante — além dele, só a própria conta.
  * A restrição real está no servidor: o portal filtra o que pode ser entregue,
  * e as demais rotas recusam este papel. Aqui é só para não oferecer a ele
  * telas que não abririam.
@@ -65,13 +76,13 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
 const CLIENT_NAV: { title: string; items: NavItem[] }[] = [
   {
     title: "Acompanhamento",
-    items: [{ name: "Meu empreendimento", href: "/portal", icon: HardHat }],
+    items: [{ name: "Meu empreendimento", href: "/portal", icon: HardHat }, ACCOUNT],
   },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const sections = user?.role === "client" ? CLIENT_NAV : NAV_SECTIONS;
 
   return (
@@ -94,7 +105,7 @@ export default function Sidebar() {
             <div className="px-3 py-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
               {section.title}
             </div>
-            {section.items.map((item) => {
+            {section.items.filter((i) => !i.permission || can(i.permission)).map((item) => {
               const Icon = item.icon;
               const isActive =
                 item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);

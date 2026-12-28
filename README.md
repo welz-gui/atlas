@@ -133,7 +133,7 @@ apenas para esconder botões — quem decide é sempre o servidor.
 
 **`catalog:validate`, `org:manage` e `ai:audit` exigem segundo fator ativo.** Quem tem esses
 papéis entra e lê normalmente, mas só publica regra ou gere a organização depois
-de cadastrar o MFA em `POST /auth/mfa/enroll`. `engineer` e `inspector` ficam de
+de cadastrar o MFA em **Segurança da conta**. `engineer` e `inspector` ficam de
 fora de propósito: telefone de canteiro com MFA é atrito que empurra para senha
 compartilhada.
 
