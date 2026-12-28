@@ -28,6 +28,7 @@ import {
   markOfficialBaseline,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { fromApi } from "@/lib/dates";
 import { projectShortLabel, useProjects } from "@/lib/useProjects";
 import {
   EmptyState,
@@ -508,7 +509,7 @@ export default function ApprovalsPage() {
                       </p>
                       <p className="text-[11px] text-slate-400 mt-0.5">
                         {humanize(version.state)} •{" "}
-                        {new Date(version.created_at).toLocaleString("pt-BR")}
+                        {fromApi(version.created_at).toLocaleString("pt-BR")}
                         {version.change_reason && ` • ${version.change_reason}`}
                       </p>
                     </div>

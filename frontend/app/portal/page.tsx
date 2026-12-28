@@ -27,6 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ApiError, PortalProject, fetchPortalProjects, humanize } from "@/lib/api";
+import { fromApi } from "@/lib/dates";
 import { EmptyState, ErrorBanner, LoadingState } from "@/components/StateViews";
 
 export default function PortalPage() {
@@ -151,7 +152,7 @@ function Compliance({ project }: { project: PortalProject }) {
           {compliance.analysed_at && (
             <p className="text-[11px] text-slate-500">
               Última execução em{" "}
-              {new Date(compliance.analysed_at).toLocaleString("pt-BR")}
+              {fromApi(compliance.analysed_at).toLocaleString("pt-BR")}
               {compliance.project_version_number
                 ? ` sobre a versão ${compliance.project_version_number} do projeto`
                 : ""}
@@ -169,7 +170,7 @@ function Compliance({ project }: { project: PortalProject }) {
         <p className="text-sm font-bold text-white">Pré-análise urbanística</p>
         {compliance.analysed_at && (
           <p className="text-[11px] text-slate-500">
-            {new Date(compliance.analysed_at).toLocaleDateString("pt-BR")}
+            {fromApi(compliance.analysed_at).toLocaleDateString("pt-BR")}
             {compliance.project_version_number
               ? ` • versão ${compliance.project_version_number}`
               : ""}
@@ -354,7 +355,7 @@ function Documents({ project }: { project: PortalProject }) {
                   {doc.title}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  {humanize(doc.category)} • {new Date(doc.created_at).toLocaleDateString("pt-BR")}
+                  {humanize(doc.category)} • {fromApi(doc.created_at).toLocaleDateString("pt-BR")}
                 </p>
               </div>
               <span className="text-[10px] font-mono text-cyan-400 shrink-0">

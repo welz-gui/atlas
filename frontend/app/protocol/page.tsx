@@ -25,6 +25,7 @@ import {
   updateRequirement,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { fromApi, todayLocal } from "@/lib/dates";
 import { projectShortLabel, useProjects } from "@/lib/useProjects";
 import { EmptyState, ErrorBanner, LoadingState } from "@/components/StateViews";
 
@@ -338,7 +339,7 @@ export default function ProtocolPage() {
                 </h4>
                 {process.events.map((event) => (
                   <p key={event.id} className="text-[11px] text-slate-500">
-                    {new Date(event.created_at).toLocaleString("pt-BR")} —{" "}
+                    {fromApi(event.created_at).toLocaleString("pt-BR")} —{" "}
                     {humanize(event.event_type)}
                     {event.to_status && ` → ${humanize(event.to_status)}`}
                     {event.actor_name && ` (${event.actor_name})`}
@@ -404,7 +405,7 @@ function ProtocolModal({
 }) {
   const [protocolNumber, setProtocolNumber] = useState("");
   const [agency, setAgency] = useState("Prefeitura Municipal");
-  const [submittedAt, setSubmittedAt] = useState(new Date().toISOString().slice(0, 10));
+  const [submittedAt, setSubmittedAt] = useState(todayLocal());
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<ApiError | Error | null>(null);
 
@@ -513,7 +514,7 @@ function RequirementModal({
         description,
         due_date: dueDate || undefined,
         linked_rule_key: linkedRuleKey || undefined,
-        raised_at: new Date().toISOString().slice(0, 10),
+        raised_at: todayLocal(),
       });
       onCreated();
     } catch (err) {

@@ -20,6 +20,7 @@ import {
   fetchProjectDailyLogs,
   signDailyLog,
 } from "@/lib/api";
+import { todayLocal } from "@/lib/dates";
 import { queryKeys } from "@/lib/queryClient";
 import { projectShortLabel, useProjects } from "@/lib/useProjects";
 import { enqueue } from "@/lib/offline";
@@ -251,7 +252,7 @@ function NewLogModal({
   onCreated: (log: DailyLogItem) => void;
   onQueued: () => void;
 }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayLocal());
   const [weather, setWeather] = useState<DailyLogItem["weather_condition"]>("ensolarado");
   const [manpowerOwn, setManpowerOwn] = useState("0");
   const [manpowerSub, setManpowerSub] = useState("0");
