@@ -136,8 +136,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const isPublic = PUBLIC_ROUTES.includes(pathname);
     if (!user && !isPublic) router.replace("/login");
     if (user && isPublic) router.replace(homeFor(user.role));
-    // O cliente só tem o portal: o servidor recusa o resto (§8.22).
-    if (user && user.role === "client" && pathname !== "/portal") router.replace("/portal");
+    // O cliente só tem o portal e a própria conta: o servidor recusa o resto (§8.22).
+    if (user && user.role === "client" && !["/portal", "/account"].includes(pathname)) {
+      router.replace("/portal");
+    }
   }, [user, isLoading, pathname, router]);
 
   const signIn = useCallback(

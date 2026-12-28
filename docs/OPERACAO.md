@@ -229,7 +229,8 @@ O papel `client` só vê no portal as obras a que foi vinculado. Numa instalaç�
 que já existia, **os clientes não veem nenhuma até alguém vinculá-los**, e o
 `GRANT` acima precisa ser repetido para a tabela nova, `project_clients`.
 
-Um `owner` ou `admin`, com segundo fator ativo, define a lista completa:
+Um `owner` ou `admin` ativa o segundo fator em **Segurança da conta** e escolhe as
+obras em **Usuários**. Pela API, a lista enviada é a completa:
 
 ```http
 PUT /api/v1/users/{id}/projects

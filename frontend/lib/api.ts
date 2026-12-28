@@ -579,6 +579,84 @@ export function logout(): void {
   setToken(null);
 }
 
+// --- Segundo fator -----------------------------------------------------------
+
+export interface MfaStatus {
+  active: boolean;
+  activated_at?: string | null;
+  required_for_role: boolean;
+  recovery_codes_remaining?: number | null;
+}
+
+export interface MfaEnrollment {
+  secret: string;
+  provisioning_uri: string;
+  qr_svg: string;
+}
+
+export function fetchMfaStatus(): Promise<MfaStatus> {
+  return request<MfaStatus>("/auth/mfa/status");
+}
+
+export function enrollMfa(): Promise<MfaEnrollment> {
+  return request<MfaEnrollment>("/auth/mfa/enroll", { method: "POST" });
+}
+
+export function activateMfa(code: string): Promise<{ recovery_codes: string[] }> {
+  return request<{ recovery_codes: string[] }>("/auth/mfa/activate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+}
+
+export function disableMfa(code: string): Promise<void> {
+  return request<void>("/auth/mfa/disable", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+}
+
+// --- Usuários ----------------------------------------------------------------
+
+export function fetchUsers(): Promise<CurrentUser[]> {
+  return request<CurrentUser[]>("/users");
+}
+
+export function createUser(payload: {
+  name: string;
+  email: string;
+  role: UserRole;
+  password: string;
+}): Promise<CurrentUser> {
+  return request<CurrentUser>("/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deactivateUser(userId: string): Promise<CurrentUser> {
+  return request<CurrentUser>(`/users/${userId}/deactivate`, { method: "PATCH" });
+}
+
+export function fetchClientProjects(userId: string): Promise<{ project_ids: string[] }> {
+  return request<{ project_ids: string[] }>(`/users/${userId}/projects`);
+}
+
+/** Define a lista completa: a obra que não vier deixa de aparecer para o cliente. */
+export function setClientProjects(
+  userId: string,
+  projectIds: string[]
+): Promise<{ project_ids: string[] }> {
+  return request<{ project_ids: string[] }>(`/users/${userId}/projects`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ project_ids: projectIds }),
+  });
+}
+
 // --- Empreendimentos ---------------------------------------------------------
 
 export function fetchProjects(): Promise<Project[]> {

@@ -277,3 +277,25 @@ def test_navegador_consegue_ler_que_falta_o_segundo_fator(client, headers_sem_mf
     assert resposta.status_code == 401
     assert resposta.headers["X-Atlas-MFA-Required"] == "true"
     assert "X-Atlas-MFA-Required" in resposta.headers["Access-Control-Expose-Headers"]
+
+
+def test_cadastro_entrega_o_qr_code_pronto(client, headers_sem_mfa):
+    """Gerado aqui: mandar o URI a um serviço de QR entregaria o segredo."""
+    dados = _enroll(client, headers_sem_mfa)
+    assert dados["qr_svg"].lstrip().startswith("<svg")
+    assert "<path" in dados["qr_svg"]
+
+
+def test_navegador_pode_usar_todo_metodo_que_a_api_expoe(client):
+    """Método fora do CORS funciona no teste e no curl, e falha só no navegador."""
+    metodos = {m.upper() for rota in client.app.openapi()["paths"].values() for m in rota}
+    assert "PUT" in metodos
+    for metodo in metodos:
+        resposta = client.options(
+            "/api/v1/users",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": metodo,
+            },
+        )
+        assert resposta.status_code == 200, metodo

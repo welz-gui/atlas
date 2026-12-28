@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import List
 
+import qrcode
 from fastapi import APIRouter, Depends, HTTPException, status
+from qrcode.image.svg import SvgPathImage
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
@@ -297,9 +299,11 @@ def enroll_mfa(user: User = Depends(get_current_user), db: Session = Depends(get
     user.mfa_activated_at = None
     db.commit()
 
+    uri = mfa.provisioning_uri(secret, user.email)
     return MFAEnrollResponse(
         secret=secret,
-        provisioning_uri=mfa.provisioning_uri(secret, user.email),
+        provisioning_uri=uri,
+        qr_svg=qrcode.make(uri, image_factory=SvgPathImage).to_string(encoding="unicode"),
     )
 
 
