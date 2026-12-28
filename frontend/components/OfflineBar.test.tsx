@@ -53,8 +53,8 @@ describe("OfflineBar", () => {
 
   it("displays the correct number of items in the outbox", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
-      { id: "2", kind: "task", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1 }
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
+      { id: "2", userId: "ana", kind: "task", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1 }
     ]);
 
     await act(async () => {
@@ -77,7 +77,7 @@ describe("OfflineBar", () => {
 
   it("toggles the outbox items list when 'ver' / 'ocultar' button is clicked", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", projectName: "Projeto Teste", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", projectName: "Projeto Teste", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
     ]);
     const user = userEvent.setup();
 
@@ -101,7 +101,7 @@ describe("OfflineBar", () => {
 
   it("calls flushOutbox when 'Enviar agora' is clicked", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
     ]);
     const user = userEvent.setup();
 
@@ -119,7 +119,7 @@ describe("OfflineBar", () => {
 
   it("does not show 'Enviar agora' if all items are 'falhou'", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Error" },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Error" },
     ]);
 
     await act(async () => {
@@ -131,7 +131,7 @@ describe("OfflineBar", () => {
 
   it("displays error details for 'falhou' items", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Erro muito específico" },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Erro muito específico" },
     ]);
     const user = userEvent.setup();
 
