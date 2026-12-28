@@ -39,6 +39,7 @@ from app.schemas.domain import (
     LoginRequest,
     OrganizationResponse,
     PasswordChange,
+    PasswordReset,
     SignupRequest,
     Token,
     UserCreate,
@@ -315,6 +316,46 @@ def reactivate_user(
     """Devolve o acesso com a senha, o segundo fator e as obras que a pessoa já tinha."""
     target = _get_user_or_404(db, user_id, user)
     target.is_active = True
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+@router.put("/users/{user_id}/password", response_model=UserResponse)
+def set_user_password(
+    user_id: str,
+    payload: PasswordReset,
+    user: User = Depends(require_permission("org:manage")),
+    db: Session = Depends(get_db),
+):
+    """Define a senha de quem esqueceu a sua e encerra as sessões abertas.
+
+    O segundo fator da pessoa continua valendo: quem define a senha não entra
+    no lugar dela só com isso.
+    """
+    target = _get_user_or_404(db, user_id, user)
+    # Trava a linha: uma troca simultânea somaria a mesma versão de sessão.
+    db.refresh(target, with_for_update=True)
+    if target.id == user.id:
+        # Uma sessão roubada trocaria a senha sem provar que conhece a atual.
+        raise HTTPException(
+            status_code=400, detail="Troque a própria senha em Segurança da conta."
+        )
+    if target.role == UserRole.OWNER and user.role != UserRole.OWNER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Só um responsável define a senha de outro responsável.",
+        )
+    if target.role == UserRole.CURATOR:
+        # O curador publica regra para todas as organizações, não só para esta.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A senha do curador só é redefinida por quem opera a plataforma.",
+        )
+
+    target.password_hash = hash_password(payload.new_password)
+    target.session_version += 1
+    _clear_failures(target)
     db.commit()
     db.refresh(target)
     return target

@@ -668,6 +668,15 @@ export function reactivateUser(userId: string): Promise<CurrentUser> {
   return request<CurrentUser>(`/users/${userId}/reactivate`, { method: "PATCH" });
 }
 
+/** Para quem esqueceu a sua: encerra as sessões da pessoa e mantém o segundo fator. */
+export function setUserPassword(userId: string, newPassword: string): Promise<CurrentUser> {
+  return request<CurrentUser>(`/users/${userId}/password`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ new_password: newPassword }),
+  });
+}
+
 export function fetchClientProjects(userId: string): Promise<{ project_ids: string[] }> {
   return request<{ project_ids: string[] }>(`/users/${userId}/projects`);
 }
