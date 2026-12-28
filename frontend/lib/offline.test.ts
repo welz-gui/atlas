@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { enqueue, listOutbox, subscribeToOutbox, flushOutbox, startOutboxSync, isOnline, removeFromOutbox } from "./offline";
+import { countFromOthers, enqueue, listOutbox, subscribeToOutbox, flushOutbox, startOutboxSync, isOnline } from "./offline";
 import * as api from "@/lib/api";
 import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+
+/** Entra como a pessoa: o dono do registro sai do `sub` do token. */
+function entrarComo(id: string) {
+  api.setToken(`cabecalho.${btoa(JSON.stringify({ sub: id }))}.assinatura`);
+}
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -10,14 +16,10 @@ vi.mock("@/lib/api", async (importOriginal) => ({
 }));
 
 describe("offline sync hook/functions", () => {
-  beforeEach(async () => {
-    vi.clearAllMocks();
-
-    // Clear outbox
-    const items = await listOutbox();
-    for (const item of items) {
-      await removeFromOutbox(item.id);
-    }
+  beforeEach(() => {
+    vi.resetAllMocks();
+    globalThis.indexedDB = new IDBFactory();
+    entrarComo("ana");
   });
 
   describe("subscribeToOutbox", () => {
@@ -106,6 +108,46 @@ describe("offline sync hook/functions", () => {
 
       // The second API call shouldn't even happen
       expect(api.createDailyLog).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("aparelho usado por mais de uma pessoa", () => {
+    it("quem entra depois não vê nem envia o que a outra deixou", async () => {
+      await enqueue("daily_log", "proj1", { text: "da Ana" });
+
+      entrarComo("bia");
+      await enqueue("task", "proj1", { title: "da Bia" });
+
+      expect((await listOutbox()).map((i) => i.kind)).toEqual(["task"]);
+      expect(await countFromOthers()).toBe(1);
+      expect(await flushOutbox()).toEqual({ sent: 1, failed: 0, remaining: 0 });
+      expect(api.createDailyLog).not.toHaveBeenCalled();
+
+      entrarComo("ana");
+      expect(await flushOutbox()).toEqual({ sent: 1, failed: 0, remaining: 0 });
+      expect(api.createDailyLog).toHaveBeenCalledOnce();
+      expect(await countFromOthers()).toBe(0);
+    });
+
+    it("para no meio do envio se outra pessoa entrar", async () => {
+      await enqueue("daily_log", "proj1", { text: "1" });
+      await enqueue("daily_log", "proj1", { text: "2" });
+      vi.mocked(api.createDailyLog).mockImplementation(async () => {
+        entrarComo("bia");
+        return undefined as never;
+      });
+
+      await flushOutbox();
+
+      expect(api.createDailyLog).toHaveBeenCalledOnce();
+      entrarComo("ana");
+      expect((await listOutbox()).map((i) => i.status)).toEqual(["pendente"]);
+    });
+
+    it("sem sessão, não guarda registro sem dono", async () => {
+      api.setToken(null);
+      await expect(enqueue("task", "proj1", { title: "x" })).rejects.toThrow();
+      expect(await countFromOthers()).toBe(0);
     });
   });
 

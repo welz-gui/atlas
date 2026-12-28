@@ -9,6 +9,7 @@ import * as offlineLib from "@/lib/offline";
 vi.mock("@/lib/offline", () => ({
   isOnline: vi.fn(),
   listOutbox: vi.fn(),
+  countFromOthers: vi.fn(),
   subscribeToOutbox: vi.fn(),
   startOutboxSync: vi.fn(),
   flushOutbox: vi.fn(),
@@ -23,6 +24,7 @@ describe("OfflineBar", () => {
     vi.mocked(offlineLib.subscribeToOutbox).mockReturnValue(vi.fn());
     vi.mocked(offlineLib.startOutboxSync).mockReturnValue(vi.fn());
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([]);
+    vi.mocked(offlineLib.countFromOthers).mockResolvedValue(0);
     vi.mocked(offlineLib.isOnline).mockReturnValue(true);
     vi.mocked(offlineLib.flushOutbox).mockResolvedValue({ sent: 1, failed: 0, remaining: 0 });
   });
@@ -51,8 +53,8 @@ describe("OfflineBar", () => {
 
   it("displays the correct number of items in the outbox", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
-      { id: "2", kind: "task", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1 }
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
+      { id: "2", userId: "ana", kind: "task", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1 }
     ]);
 
     await act(async () => {
@@ -62,9 +64,20 @@ describe("OfflineBar", () => {
     expect(screen.getByText(/2 registro\(s\) ainda no aparelho/i)).toBeInTheDocument();
   });
 
+  it("avisa do que outra pessoa deixou, sem oferecer envio", async () => {
+    vi.mocked(offlineLib.countFromOthers).mockResolvedValue(3);
+
+    await act(async () => {
+      render(<OfflineBar />);
+    });
+
+    expect(screen.getByText(/3 registro\(s\) de outra pessoa/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("toggles the outbox items list when 'ver' / 'ocultar' button is clicked", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", projectName: "Projeto Teste", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", projectName: "Projeto Teste", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
     ]);
     const user = userEvent.setup();
 
@@ -88,7 +101,7 @@ describe("OfflineBar", () => {
 
   it("calls flushOutbox when 'Enviar agora' is clicked", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "pendente", attempts: 0 },
     ]);
     const user = userEvent.setup();
 
@@ -106,7 +119,7 @@ describe("OfflineBar", () => {
 
   it("does not show 'Enviar agora' if all items are 'falhou'", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Error" },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Error" },
     ]);
 
     await act(async () => {
@@ -118,7 +131,7 @@ describe("OfflineBar", () => {
 
   it("displays error details for 'falhou' items", async () => {
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([
-      { id: "1", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Erro muito específico" },
+      { id: "1", userId: "ana", kind: "daily_log", projectId: "p1", payload: {}, createdAt: new Date().toISOString(), status: "falhou", attempts: 1, lastError: "Erro muito específico" },
     ]);
     const user = userEvent.setup();
 
