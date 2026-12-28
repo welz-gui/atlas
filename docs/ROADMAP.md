@@ -4,18 +4,20 @@ Documento vivo. Consolida o **roadmap estratégico** do plano (§9 e §10 de
 [`PLANO_DE_IMPLEMENTACAO_v2.md`](PLANO_DE_IMPLEMENTACAO_v2.md)) com o **estado
 real do código** e o **caminho de execução** de cada estágio.
 
-- Última atualização: **2026-10-27**
-- Base avaliada: `master` em `9449d8c`, espelhada em
+- Última atualização: **2026-12-28**
+- Base avaliada: `master` em `c437ecc`, espelhada em
   [`welz-gui/atlas`](https://github.com/welz-gui/atlas). O diagnóstico dos
-  estágios foi levantado em `7dc50d2` e continua valendo, com uma exceção
-  registrada abaixo: o **Estágio 6 deixou de ser "nada construído"**.
+  estágios foi levantado em `7dc50d2` e continua valendo, com as exceções
+  registradas abaixo: o **Estágio 6 deixou de ser "nada construído"**, e uma
+  auditoria do código levou à série de correções de
+  [2026-12-28](#auditoria-do-código-e-correções--2026-12-28).
 - **A Fase D está encerrada, exceto pelo D3** — que nunca foi de engenharia.
   Ver o registro adiante.
-- Suíte: **605 casos de backend** (eram 199 em `7dc50d2`) e **83 de
-  frontend** (8 arquivos, incluindo componentes — `ErrorBanner`, `StatusChip`,
-  `EmptyState`, `OfflineBar`, `AppShell`, `Navbar` — e a fila offline).
-  Mais 13 de integração e 6 de RLS, que só rodam na CI porque exigem
-  Postgres, MinIO e clamd. Reproduz em ~3 min:
+- Suíte: **725 casos de backend** (eram 199 em `7dc50d2`) e **117 de
+  frontend** (14 arquivos: telas de login, conta e usuários, componentes,
+  cliente HTTP, datas e fila offline). Dos de backend, 27 só rodam na CI porque
+  exigem serviço real: 13 de RLS (Postgres) e 14 de integração (MinIO e
+  clamd). Os demais rodam com
   `backend/.venv/Scripts/python -m pytest tests/ -q`.
 - **Cinco portões** rodam a cada push e a cada PR
   (`.github/workflows/ci.yml`): suíte de backend, migrations construídas e
@@ -223,7 +225,7 @@ delas falhar, pare e conserte antes de continuar a construir.
 
 | Worktree | Branch | PR | Situação |
 |---|---|---|---|
-| `worktrees/roadmap-update-13` | `docs/atualiza-roadmap-decima-terceira-leva` | — | 🟨 A frente que trouxe esta atualização. |
+| `worktrees/w-u` | `docs/roadmap-estado-atual` | — | 🟨 A frente que trouxe esta atualização. |
 
 Manter esta tabela atualizada é parte de abrir e de fechar uma frente.
 
@@ -241,7 +243,7 @@ Manter esta tabela atualizada é parte de abrir e de fechar uma frente.
 
 ## Estado atual em uma página
 
-**Backend** (FastAPI + SQLAlchemy 2.0 + Alembic, 605 testes; RLS ativa, MFA
+**Backend** (FastAPI + SQLAlchemy 2.0 + Alembic, 725 testes; RLS ativa, MFA
 por TOTP, log em JSON com correlação e sondas de vida e prontidão):
 
 ```
@@ -249,28 +251,33 @@ app/
 ├── ai/            provider (none|anthropic), retrieval (RAG lexical),
 │                  schemas (structured outputs), service (grounding + proveniência)
 ├── api/v1/        auth, projects, regulatory, catalog, protocol, documents,
-│                  jobs, plan, daily_log, ai, portal, health
-├── core/          config, database, security (argon2id + matriz de permissões)
-├── models/        18 tabelas — ver abaixo
+│                  jobs, plan, daily_log, ai, portal, metrics, privacy, health
+├── core/          config, database, security (argon2id + matriz de permissões),
+│                  mfa, tenant, secrets, logging
+├── models/        20 tabelas — ver abaixo
 ├── regulatory/    catalog (Rule, RuleState, motor puro), importer, data/*.yaml
-├── services/      storage, antivirus, retention, pdf_parser, regulatory_engine,
-│                  pdf_report_generator, report_builder, project_versions
+├── services/      storage, antivirus, retention, privacy, metrics, pdf_parser,
+│                  regulatory_engine, pdf_report_generator, report_builder,
+│                  project_versions, daily_log_signature
 └── workers/       queue (inline|redis), tasks, worker
 ```
 
-**Tabelas**: `organizations`, `users`, `projects`, `project_versions`,
+**Tabelas**: `organizations`, `users`, `mfa_recovery_codes`, `projects`,
+`project_clients`, `project_versions`,
 `documents`, `regulatory_documents`, `regulatory_rules`,
 `rule_validation_events`, `analysis_runs`, `validation_records`,
 `protocol_processes`, `protocol_requirements`, `protocol_events`,
 `ai_interactions`, `job_records`, `eap_items`, `task_items`, `daily_logs`.
 
-**Frontend** (Next.js 16 App Router + TypeScript + Tailwind + TanStack Query):
-`/login`, `/`, `/projects`, `/approvals`, `/catalog`, `/protocol`,
-`/documents`, `/plan`, `/daily-log`, `/ai`, `/portal`. PWA com service worker e
-fila offline. Sessenta e cinco testes em oito arquivos: cliente HTTP, camada
-de consulta, a fila offline (`enqueue`/`listOutbox`/`flushOutbox`), o hook
-`useProjects`, e componentes (`ErrorBanner`, `StatusChip`, `EmptyState`,
-`OfflineBar`, `AppShell`, `Navbar`) — o resto das telas segue sem cobertura.
+**Frontend** (Next.js 16 App Router + React 19 + TypeScript + Tailwind +
+TanStack Query): `/login`, `/`, `/projects`, `/approvals`, `/catalog`,
+`/protocol`, `/documents`, `/plan`, `/daily-log`, `/ai`, `/portal`, `/users` e
+`/account`. PWA com service worker e fila offline. 117 testes em 14 arquivos;
+das telas, só login, conta e usuários têm cobertura própria.
+
+**Acesso** — o papel `client` fica restrito ao portal e vê só as obras a que foi
+vinculado. O catálogo regulatório é um só para todas as organizações, e só o
+papel `curator` o altera (concedido no servidor, por `grant_curator.py`).
 
 **Mapa dos estágios:**
 
@@ -521,55 +528,36 @@ validação humana, portal básico e QR Code.
 | Item do plano | Onde |
 |---|---|
 | Organizações, usuários, papéis, permissões (§8.1) | `core/security.py`, `api/deps.py` |
+| Segundo fator, troca e redefinição de senha, gestão de usuários na tela | `core/mfa.py`, `endpoints/auth.py`, `/account`, `/users` |
 | Cadastro de empreendimento completo (§8.2) | `models/domain.py::Project` |
 | Gestão documental com versão, hash, QR, bloqueio de obsoleto (§8.3) | `endpoints/documents.py` |
 | Pré-análise legal com evidência, fonte, não verificáveis (§8.4) | `services/regulatory_engine.py` |
 | Tramitação: protocolo, exigências, prazos, histórico (§8.5) | `endpoints/protocol.py` |
 | Controle de versões e linha de base oficial (§8.6, §3.2) | `services/project_versions.py` |
 | Catálogo regulatório com estados e vigência (§7.3, §7.4) | `regulatory/catalog.py` |
-| Validação humana com responsável identificado (§7.5) | `endpoints/catalog.py` |
+| Validação humana com responsável identificado (§7.5), pelo papel `curator` | `endpoints/catalog.py` |
 | Relatório com ressalvas legais (§12) | `services/pdf_report_generator.py` |
-| Portal do cliente (§8.22 — básico) | `endpoints/portal.py` |
+| Portal do cliente (§8.22 — básico), cada cliente só com as suas obras | `endpoints/portal.py` |
 
 ### Falta
 
-Três itens, e **nenhum é código de feature**:
+Um item, e **não é código**:
 
 1. **Conferir o catálogo contra a legislação publicada de Lajeado.** As 7 regras
    estão em `em_validacao` com `source.article: null`. Enquanto isso durar, todo
    laudo sai marcado como uso interno e o portal do cliente omite o resumo de
    conformidade — o sistema já se comporta corretamente; o que falta é o ato
    humano.
-2. **Ativar a RLS.** As políticas existem
-   (`alembic/versions/d259cb880f7b_*.py`); falta conectar com usuário sem
-   `BYPASSRLS` e emitir `SET LOCAL atlas.organization_id` por transação.
-3. **MFA** (§8.1, §12) — hoje inexistente.
+2. ~~**Ativar a RLS.**~~ ✅ Feita no D1 (`core/tenant.py`); corrigida em
+   dezembro para valer em todas as transações (#373). Exige conectar com papel
+   sem `BYPASSRLS` — ver [`OPERACAO.md`](OPERACAO.md).
+3. ~~**MFA** (§8.1, §12)~~ ✅ Feito no D2 (`core/mfa.py`), com tela em
+   `/account`.
 
 ### Como implementar (o que resta)
 
-**RLS — o passo que exige código:**
-
-```python
-# app/core/database.py — listener de begin na sessão
-from sqlalchemy import event, text
-
-@event.listens_for(SessionLocal, "after_begin")
-def _set_tenant(session, transaction, connection):
-    org = current_organization_id()   # ContextVar preenchida em get_current_user
-    if org:
-        connection.execute(text("SET LOCAL atlas.organization_id = :org"), {"org": org})
-```
-
-A `ContextVar` é preenchida em `api/deps.py::get_current_user` e **precisa ser
-limpa** ao fim do request. Nos workers, quem preenche é `run_job`, a partir de
-`JobRecord.organization_id`. Testar contra Postgres real, não SQLite — a
-política é no-op no SQLite e um teste verde ali não prova nada.
-
-**MFA:** TOTP com `pyotp`, segredo cifrado em repouso, códigos de recuperação
-de uso único hasheados como senha. Obrigatório para `owner`, `admin` e
-`validator` — quem publica regra e quem gere usuários. Não force para
-`inspector`: telefone de canteiro com MFA é atrito que empurra para senha
-compartilhada.
+Nada de código. O ato pendente é o da conferência, na tela `/catalog`, por quem
+tiver o papel `curator` e o segundo fator ativo.
 
 ### Ferramentas
 
@@ -610,8 +598,8 @@ do cliente e **uso em obra real**.
 | Tarefas (§8.13) | `models::TaskItem`, Kanban em `/plan` | Sem dependências nem recorrência |
 | Pendências | `ProtocolRequirement` | Vem da tramitação |
 | Diário (§8.12) | `models::DailyLog`, `/daily-log` | Texto, clima, efetivo, ocorrências |
-| PWA (§6.2) | `public/sw.js`, `lib/offline.ts` | Fila offline para diário e tarefas |
-| Portal do cliente (§8.22) | `endpoints/portal.py` | Andamento, documentos, tramitação |
+| PWA (§6.2) | `public/sw.js`, `lib/offline.ts` | Fila offline para diário e tarefas; cada pessoa só envia os próprios registros |
+| Portal do cliente (§8.22) | `endpoints/portal.py` | Andamento, documentos, tramitação; o cliente vê só as obras vinculadas |
 
 ### Falta
 
@@ -676,17 +664,11 @@ foi aplicada, senão a comparação entre inspeções de meses diferentes mente.
 `lib/offline.ts` ganha o tipo `media`, com envio por `multipart` e o mesmo
 `client_token` de idempotência. Transcrição **não** entra aqui — é Estágio 4.
 
-**Assinatura do diário:** hoje `status="assinado"` é literal falso. Ou implemente
-assinatura de verdade (hash do conteúdo + identidade + timestamp, com o registro
-tornando-se imutável depois), ou renomeie o estado para `fechado`. A segunda
-opção é legítima e honesta; a primeira é a que o §8.12 pede.
-
 ### Ferramentas
 
 `browser-image-compression` ou canvas · `exifr` (leitura de EXIF no cliente) ·
 `MediaRecorder` API · `Pillow` no backend para miniaturas · TanStack Query
-(o plano pede em §6.1 e ainda não está em uso — vale adotar agora, antes de as
-telas de obra multiplicarem o estado manual).
+(adotado no D8; ver *Busca de dados no frontend*).
 
 ### Observações
 
@@ -1230,26 +1212,26 @@ deixam de ser adiáveis.
 
 | Item (§12) | Situação | Quando deixa de ser adiável |
 |---|---|---|
-| RLS | Migration existe, inativa | **D1** — antes de qualquer cliente externo |
-| MFA | Inexistente | **D2** — antes de qualquer cliente externo |
+| RLS | ✅ Ativa; cobre as tabelas com trabalho de cliente, menos `users` | — |
+| MFA | ✅ TOTP com códigos de recuperação e tela em `/account` | — |
 | Criptografia em repouso | Depende do provedor | Antes do primeiro dado de cliente real (Estágio 0) |
 | Backups | ✅ `ops/backup.py` — banco e documentos, com manifesto | — |
 | Restauração testada | ✅ Exercitada **a cada push** pelo job `backup` da CI | — |
-| Logs e auditoria | Parcial: proveniência sim, log operacional não | Estágio 1 liberado |
+| Logs e auditoria | Parcial: proveniência e log estruturado; sem trilha de ações administrativas | Estágio 1 liberado |
 | Retenção | ✅ Documentos, IA e trabalhos — todas desligadas por padrão, e o prazo é decisão pendente | — |
 | LGPD | 🟨 Inventário, retenção e anonimização feitos ([`LGPD.md`](LGPD.md)). Faltam papel, base legal, contrato e política | Estágio 0 |
 | Gestão de segredos | 🟨 `repr` redigido, `.env` fora da imagem, backend `file` compatível com cofre externo, e `SECRET_KEY` rotaciona sem derrubar sessão nem destruir MFA (`SECRET_KEY_PREVIOUS`). Falta o cofre em si | Acompanha a escolha do provedor |
-| Antivírus | Feito (`services/antivirus.py`) | — |
-| Segregação | Feita em aplicação; falta RLS | D1 |
+| Antivírus | ✅ `services/antivirus.py`, com `clamav` na composição de produção | — |
+| Segregação | ✅ Na aplicação e por RLS | — |
 | Limites por plano | Inexistente | Estágio 2, quando houver mais de um cliente ativo |
 | Deploy e ambientes | 🟨 Imagem e composição de produção prontas, com `migrate` e `worker` separados. Falta **escolher o provedor** | Estágio 0, se o analista não trabalhar na máquina do desenvolvedor |
 | Observabilidade | 🟨 Log em JSON com correlação, e sondas de vida e prontidão. Faltam métricas, rastreamento e alerta | Acompanham a escolha do provedor |
 | **Custo de infraestrutura** | ⬜ Não medido | Portão 3 → 4 pede "custo operacional controlado" |
 
-Nada disso é feature, e é justamente por isso que some do roadmap. Os três em
-negrito com ⬜ — backup com restauração testada, gestão de segredos e um destino
-de deploy — são os que o **Estágio 0** exige de fato, porque o Estágio 0
-manipula projeto de cliente pagante.
+Nada disso é feature, e é justamente por isso que some do roadmap. Do que o
+**Estágio 0** exige de fato, porque manipula projeto de cliente pagante, o
+backup com restauração testada está feito; o cofre de segredos e o destino de
+deploy seguem esperando a escolha do provedor.
 
 ---
 
@@ -1871,7 +1853,39 @@ sexta levas, com push novo em branches já fechadas na mesma revisão (uma
 branch antiga chegou a reaparecer com conteúdo diferente do rejeitado). O Jules
 aparenta manter acesso de push ao repositório para além da vida do PR que
 abriu. Não há correção do lado do código; a correção é revogar ou
-reconfigurar o acesso do Jules no GitHub.
+reconfigurar o acesso do Jules no GitHub. Em 2026-12-28 só `master` existia em
+`origin`.
+
+---
+
+### Auditoria do código e correções — 2026-12-28
+
+Uma checagem completa por erros e brechas, seguida de correções em PRs pequenas
+(#370 a #392), cada uma com as cinco verificações verdes antes de entrar.
+
+| Área | O que mudou | PRs |
+|---|---|---|
+| Acesso | `client` só no portal e só com as suas obras; papel `curator` para o catálogo compartilhado | #372, #379, #380 |
+| Conta | Limite de tentativas, código de uso único, troca e redefinição de senha, reativação de usuário, o último responsável não é desativado; telas de segundo fator e de usuários | #374, #381, #382, #385, #392 |
+| Isolamento e sessão | RLS em todas as transações da requisição e do worker; sair apaga o que a sessão carregou; fila offline por pessoa | #373, #376, #384 |
+| Dados de entrada | Medidas impossíveis recusadas; erros que só apareciam com Postgres e Redis reais; nomes de arquivo, textos do laudo, pergunta repetida à IA e etapa de tarefa | #371, #375, #388, #389, #390 |
+| Coerência | Reimportar não desfaz decisão do curador; a situação do licenciamento vem só dos protocolos | #386, #391 |
+| Telas | Next 16 e React 19; data e hora no fuso de quem usa | #377, #378 |
+| Operação | Sonda sem detalhe interno; antivírus na composição de produção; versões mínimas de `pypdf`, `PyJWT` e `pillow` | #370, #383, #387 |
+
+Suíte: 605 → 725 (backend) e 83 → 117 (frontend).
+
+**Ao atualizar uma instalação anterior** (detalhes em
+[`OPERACAO.md`](OPERACAO.md)):
+
+- rodar as migrations e repetir o `GRANT` do papel da aplicação;
+- conceder o papel `curator` com `python grant_curator.py` — sem isso ninguém
+  publica regra;
+- vincular os clientes às obras — até lá, o portal deles fica vazio;
+- reservar 4 GB de memória para o antivírus;
+- reinstalar as dependências do backend, para pegar as versões mínimas novas.
+
+O Portão 0 → 1 **não se moveu**: nada disso confere a lei nem traz projeto pago.
 
 ---
 
@@ -1976,7 +1990,8 @@ O que já está migrado:
 | `lib/useProjects` | consumido por **nove páginas, nenhuma alterada** — a forma de retorno foi preservada de propósito |
 | `/daily-log` | exemplar de página completa: consulta, mutação e escrita no cache |
 
-**As outras sete páginas seguem com `useState` + `useEffect`.** A migração de
+**Nove páginas seguem com `useState` + `useEffect`**, entre elas `/users` e
+`/account`, escritas depois do D8. A migração de
 cada uma é mecânica, e o exemplar mostra o formato — mas não há teste de
 componente que cubra a troca, então cada uma deve ir junto da próxima mudança
 que a toque, não em lote.
@@ -1991,13 +2006,22 @@ vazia.
 
 | Dívida | Impacto | Onde |
 |---|---|---|
-| Frontend com pouco teste de tela | Seis componentes (`ErrorBanner`, `StatusChip`, `EmptyState`, `OfflineBar`, `AppShell`, `Navbar`), o cliente HTTP, a fila offline e o hook `useProjects`, via Testing Library; as telas em si seguem sem cobertura | `frontend/` |
+| Frontend com pouco teste de tela | Das telas, só login, conta e usuários têm testes; há ainda componentes, cliente HTTP, datas e fila offline | `frontend/` |
 | Sem cofre de segredos | `repr` não vaza, backend `file` já é compatível com um cofre externo e a rotação de `SECRET_KEY` não derruba MFA; falta o cofre em si, com rotação automática e auditoria de acesso | acompanha a escolha do provedor |
 | Sem métricas, rastreamento nem alerta | O log estruturado existe e alimenta os três; falta para onde mandá-los | acompanha a escolha do provedor |
 | **Servidor S3 de teste sem manutenção** | A CI usa `bitnamilegacy/minio` numa tag congelada: o MinIO encerrou a distribuição comunitária (Docker Hub 404, Quay 401, `dl.min.io` 410) e a Bitnami não atualiza o arquivo. Sem correção de segurança, mas é servidor descartável de teste. Quando a imagem sumir, o caminho é um servidor S3 mantido — não outro espelho do MinIO | `.github/workflows/ci.yml` |
 | Falha intermitente em `Integração` | `test_conteudo_grande_atravessa_em_blocos` falhou **uma vez** em ~25 execuções (`ClientDisconnected` no primeiro `PutObject` de 5 MiB) e passou na repetição. Hipótese não comprovada: o passo de espera sonda `/minio/health/live` e não `/ready`. Amostra pequena demais para afirmar | `.github/workflows/ci.yml` |
 | `RuleSource.is_verified` não quer dizer "conferido por pessoa" | Só significa "tem documento **e** artigo"; o critério real é `Rule.is_publishable` (estado + validador). O assistente já omite o artigo de regra não validada (#274), mas `ai/retrieval.py` ainda entrega ao modelo `fonte_conferida` calculado por `is_verified`, e o motor grava `source_is_verified` com o mesmo critério. Não revisado se isso basta no laudo | `regulatory/catalog.py`, `ai/retrieval.py`, `services/regulatory_engine.py` |
-| **Login sem limite de tentativas** | `POST /auth/login` não limita tentativas, nem por IP nem por conta; o código de MFA (6 dígitos) fica exposto à mesma força bruta. A tentativa do Jules (#298) não serve: contador em memória por processo, chave por IP (atrás de proxy, todos dividem o balde). Decidir a política (atraso progressivo × bloqueio, por conta × por IP) e onde guardar o estado (banco ou Redis) antes de implementar | `backend/app/api/v1/endpoints/auth.py` |
+| Bloqueio de login é por conta | Quem errar de propósito consegue manter a entrada de outra pessoa bloqueada; sessões abertas não são afetadas | `endpoints/auth.py` |
+| Sem recuperação de senha por e-mail | Outra pessoa da gestão define a nova senha; o **único responsável** que esquecer a própria fica sem saída pela tela | `endpoints/auth.py` |
+| Ações administrativas sem histórico | Não se registra quem redefiniu senha, desativou ou reativou alguém | `endpoints/auth.py` |
+| **QR Code sem página de destino** | O QR aponta para `/verificar/documento/<id>`, que não existe no frontend, e o botão na tela de documentos não faz nada | `endpoints/documents.py`, `app/documents` |
+| Caractere nulo vira 500 | No Postgres, texto com `\x00` não é recusado com 422 | tratador de erros do banco |
+| Texto muito longo impede o laudo | Milhares de caracteres numa célula não cabem na página do PDF | `services/pdf_report_generator.py` |
+| Cabeçalhos HTTP de segurança | Não configurados na API nem no frontend | `app/main.py`, `frontend/` |
+| `BACKEND_CORS_ORIGINS` só aceita JSON | Lista separada por vírgula, que o código parece aceitar, impede a API de subir | `core/config.py` |
+| Avisos em dependências de desenvolvimento | Vitest, Vite e jsdom; não vão para produção | `frontend/package.json` |
+| Papel de backup não documentado | Com RLS, o `pg_dump` precisa de um papel que a `OPERACAO.md` não descreve | `OPERACAO.md`, `ops/` |
 | N+1 fora dos três endpoints medidos | Só a lista de protocolos, `prediction-accuracy` e o portal foram medidos e corrigidos (#299). Outras telas que serializam coleções não foram auditadas; `tests/test_protocol_queries.py` é o molde (conta SELECTs entre 2 e 6 filhos, sem fixar número) | `backend/app/api/v1/endpoints/` |
 | Testes que dependem de a ordem ser a de criação | As listas ordenadas por `created_at` (portal, histórico de análises) são testadas criando os itens em sequência; se dois forem criados no mesmo instante, a ordem esperada deixa de ser determinística. Não falhou até hoje; se falhar, ordenar também por `id` no endpoint e no teste | `backend/tests/test_portal.py`, `test_regulatory_engine.py` |
 | Convenção de datas não escrita (`utcnow()`) | O código usa `datetime.utcnow()` e colunas naive-UTC, mas a convenção não está em lugar nenhum — por isso o Jules propõe `now(UTC)` a cada leva (#296, #360, #361). Além disso, `utcnow()` está **obsoleto** no Python 3.12+ (a saída da suíte já mostra milhares de avisos, entre eles o de `utcnow()`). Migrar de uma vez, não módulo a módulo, e **verificar em Postgres** antes (o fuso da sessão pesa em comparação com coluna sem fuso) | `backend/app/` (todo) |
@@ -2006,14 +2030,14 @@ vazia.
 | **Catálogo maior, validação parada** | O coletor aumenta a fila do D3 sem que ninguém a consuma | `regulatory/discovery.py` |
 | RLS não cobre `users` | Listagem de usuários tem só o filtro de aplicação; as tabelas com trabalho de cliente estão cobertas | `alembic/.../a4d7e91c5b20` |
 | **Conexão de produção pode ser superusuária** | Superusuário ignora RLS mesmo com `FORCE`. A política só defende se o app conectar com papel restrito | `OPERACAO.md` |
-| Sem refresh token | Sessão de 7 dias sem renovação | `core/security.py` |
+| Sem refresh token | Sessão de 7 dias sem renovação; troca de senha, redefinição e desativação a encerram | `core/security.py` |
 | Sem OCR | PDF digitalizado não é extraível | `services/pdf_parser.py` |
 | Sem IFC/DXF/BIM | §3.6 parcial | — |
 | Monitor regulatório ausente | O coletor descobre; nada detecta alteração ou revogação depois | §7.2 |
 | RAG lexical | Degrada com catálogo grande | `ai/retrieval.py` |
 | Fila offline sem mídia | Fotos não sincronizam | `lib/offline.ts` |
 | `EAPItem` sem predecessoras | EAP incompleta para §8.8 | `models/domain.py` |
-| Sete páginas ainda com estado manual | O padrão existe e está documentado; a migração de cada uma é mecânica e sem teste que a cubra | `frontend/app/` |
+| Nove páginas ainda com estado manual | O padrão existe e está documentado; a migração de cada uma é mecânica e pede teste junto | `frontend/app/` |
 | Sem TanStack Table, sem shadcn/ui | Divergência do §6.1 | `frontend/` |
 
 ---
