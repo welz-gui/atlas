@@ -3,6 +3,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError, IntegrityError
 
 import logging
 import time
@@ -149,6 +150,34 @@ async def invalid_request(request, exc):
     """
     erros = [{k: v for k, v in erro.items() if k != "input"} for erro in exc.errors()]
     return JSONResponse(status_code=422, content={"detail": jsonable_encoder(erros)})
+
+
+@app.exception_handler(DataError)
+@app.exception_handler(IntegrityError)
+async def refused_by_database(request, exc):
+    """O que o esquema não pegou e o banco recusou é do pedido, não do servidor.
+
+    O log leva só o tipo: a mensagem do banco traz o valor recusado, que pode
+    ser dado pessoal.
+    """
+    logger.warning(
+        "Banco recusou a gravação: %s",
+        type(exc.orig).__name__,
+        extra={"method": request.method, "path": request.url.path},
+    )
+    repetido = getattr(exc.orig, "pgcode", None) == "23505" or "UNIQUE" in str(exc.orig)
+    if repetido:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": "Outra gravação aconteceu ao mesmo tempo. Atualize e tente de novo."},
+        )
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": "Algum valor não cabe no campo: texto longo demais, número "
+            "fora da faixa ou campo obrigatório vazio."
+        },
+    )
 
 
 app.include_router(api_router, prefix=settings.API_V1_STR)

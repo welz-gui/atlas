@@ -3,9 +3,11 @@
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
+    find_by_client_token,
     get_current_user,
     get_project_or_404,
     get_scoped_or_404,
@@ -104,18 +106,10 @@ def create_task_item(
 ):
     get_project_or_404(db, project_id, user)
 
-    if payload.client_token:
-        # Idempotência para a fila offline de campo (§3.7) — ver `daily_log`.
-        existente = (
-            tenant_query(db, TaskItem, user)
-            .filter(
-                TaskItem.project_id == project_id,
-                TaskItem.client_token == payload.client_token,
-            )
-            .first()
-        )
-        if existente:
-            return existente
+    # Idempotência para a fila offline de campo (§3.7) — ver `daily_log`.
+    existente = find_by_client_token(db, TaskItem, user, project_id, payload.client_token)
+    if existente:
+        return existente
 
     if payload.eap_item_id:
         eap_item = (
@@ -136,7 +130,14 @@ def create_task_item(
         **payload.model_dump(),
     )
     db.add(task)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existente = find_by_client_token(db, TaskItem, user, project_id, payload.client_token)
+        if existente is None:
+            raise
+        return existente
     db.refresh(task)
     return task
 

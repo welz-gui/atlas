@@ -10,6 +10,7 @@ responsabilidades que o consumidor de fila comum não tem:
   `enfileirado` sem ninguém para pegá-lo — Redis reiniciado, worker morto
   entre publicar e consumir — é encontrado por varredura, não por
   arqueologia no broker. `--recover` faz essa varredura na partida.
+  O mesmo vale para o que ficou `executando` porque o processo morreu no meio.
 - **reenfileirar o que falhou.** `run_job` devolve o trabalho para
   `enfileirado` enquanto restarem tentativas; é aqui que ele volta à fila.
 
@@ -26,6 +27,8 @@ import signal
 import sys
 from datetime import datetime, timedelta
 from typing import Optional
+
+from sqlalchemy import and_, or_
 
 from app.core.config import settings
 from app.core.database import SessionLocal
@@ -48,31 +51,62 @@ def _handle_signal(signum, _frame):
     logger.info("Sinal %s recebido; encerrando após o trabalho atual.", signum)
 
 
+#: Quanto tempo em `executando` até se concluir que o processo morreu.
+#: ponytail: prazo fixo, sem sinal de vida do worker. Trabalho legítimo mais
+#: longo que isto seria executado duas vezes; se surgir um, trocar por heartbeat.
+INTERRUPTED_AFTER = timedelta(hours=1)
+
+
 def requeue_orphans(queue_name: str, older_than_minutes: int = 5) -> int:
-    """Republica trabalhos que ficaram parados na fila.
+    """Republica trabalhos que ficaram parados na fila ou no meio da execução.
 
     Só alcança registros parados há algum tempo: republicar um trabalho
     publicado há dois segundos duplicaria execução à toa.
     """
-    cutoff = datetime.utcnow() - timedelta(minutes=older_than_minutes)
+    agora = datetime.utcnow()
+    cutoff = agora - timedelta(minutes=older_than_minutes)
     broker = get_queue()
     db = SessionLocal()
     try:
         orphans = (
             db.query(JobRecord)
             .filter(
-                JobRecord.status == JobStatus.ENFILEIRADO,
                 JobRecord.queue == queue_name,
                 JobRecord.executed_inline.is_(False),
-                JobRecord.queued_at <= cutoff,
+                or_(
+                    and_(
+                        JobRecord.status == JobStatus.ENFILEIRADO,
+                        JobRecord.queued_at <= cutoff,
+                    ),
+                    and_(
+                        JobRecord.status == JobStatus.EXECUTANDO,
+                        JobRecord.started_at <= agora - INTERRUPTED_AFTER,
+                    ),
+                ),
             )
             .all()
         )
+        republicar = []
         for job in orphans:
-            broker.publish(job.id, queue_name)
-        if orphans:
-            logger.info("%d trabalho(s) órfão(s) republicado(s).", len(orphans))
-        return len(orphans)
+            if job.status == JobStatus.EXECUTANDO:
+                # O broker ainda guarda a entrega que ninguém confirmou.
+                acknowledge = getattr(broker, "acknowledge", None)
+                if acknowledge:
+                    acknowledge(job.id, queue_name)
+                if job.attempts >= job.max_attempts:
+                    job.status = JobStatus.FALHOU
+                    job.error = "Trabalho interrompido em todas as tentativas."
+                    job.finished_at = agora
+                    continue
+                job.status = JobStatus.ENFILEIRADO
+            republicar.append(job.id)
+        if db.dirty:
+            db.commit()
+        for job_id in republicar:
+            broker.publish(job_id, queue_name)
+        if republicar:
+            logger.info("%d trabalho(s) órfão(s) republicado(s).", len(republicar))
+        return len(republicar)
     finally:
         db.close()
 

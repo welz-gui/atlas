@@ -8,9 +8,11 @@ pode produzir dois diários para o mesmo dia.
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
+    find_by_client_token,
     get_current_user,
     get_project_or_404,
     get_scoped_or_404,
@@ -63,20 +65,12 @@ def create_daily_log(
 ):
     get_project_or_404(db, project_id, user)
 
-    if payload.client_token:
-        existente = (
-            tenant_query(db, DailyLog, user)
-            .filter(
-                DailyLog.project_id == project_id,
-                DailyLog.client_token == payload.client_token,
-            )
-            .first()
-        )
-        if existente:
-            # Reenvio do mesmo item da fila: devolve o registro original, com
-            # 201, em vez de duplicar. O cliente não tem como distinguir
-            # "não chegou" de "chegou e a resposta se perdeu".
-            return _with_signature(existente)
+    existente = find_by_client_token(db, DailyLog, user, project_id, payload.client_token)
+    if existente:
+        # Reenvio do mesmo item da fila: devolve o registro original, com
+        # 201, em vez de duplicar. O cliente não tem como distinguir
+        # "não chegou" de "chegou e a resposta se perdeu".
+        return _with_signature(existente)
 
     log = DailyLog(
         organization_id=user.organization_id,
@@ -85,7 +79,15 @@ def create_daily_log(
         **payload.model_dump(),
     )
     db.add(log)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # O mesmo envio chegou duas vezes ao mesmo tempo, e o outro gravou.
+        db.rollback()
+        existente = find_by_client_token(db, DailyLog, user, project_id, payload.client_token)
+        if existente is None:
+            raise
+        return _with_signature(existente)
     db.refresh(log)
     return _with_signature(log)
 
