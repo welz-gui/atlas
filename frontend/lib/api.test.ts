@@ -317,3 +317,44 @@ describe("fetchCatalogRules — a query string", () => {
     );
   });
 });
+
+describe("login com segundo fator", () => {
+  beforeEach(() => {
+    global.fetch = vi.fn();
+    setToken(null);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setToken(null);
+  });
+
+  it("a recusa por falta do fator é distinguível da senha errada", async () => {
+    (global.fetch as any).mockResolvedValueOnce({
+      ...respostaErro(401, "Código obrigatório."),
+      headers: new Headers({ "X-Atlas-MFA-Required": "true" }),
+    });
+    await expect(login("a@b.com", "x")).rejects.toMatchObject({ status: 401, mfaRequired: true });
+
+    (global.fetch as any).mockResolvedValueOnce({
+      ...respostaErro(401, "Senha inválida."),
+      headers: new Headers(),
+    });
+    await expect(login("a@b.com", "x")).rejects.toMatchObject({ mfaRequired: false });
+  });
+
+  it("só manda mfa_code quando há código", async () => {
+    (global.fetch as any).mockResolvedValue(respostaOk({ access_token: "t" }));
+
+    await login("a@b.com", "x");
+    expect(JSON.parse((global.fetch as any).mock.calls[0][1].body)).toEqual({ email: "a@b.com", password: "x" });
+
+    (global.fetch as any).mockClear();
+    await login("a@b.com", "x", "123456");
+    expect(JSON.parse((global.fetch as any).mock.calls[0][1].body)).toEqual({
+      email: "a@b.com",
+      password: "x",
+      mfa_code: "123456",
+    });
+  });
+});

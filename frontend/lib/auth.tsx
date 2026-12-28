@@ -50,7 +50,7 @@ interface AuthContextValue {
   user: CurrentUser | null;
   isLoading: boolean;
   error: ApiError | Error | null;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, mfaCode?: string) => Promise<void>;
   signOut: () => void;
   can: (permission: string) => boolean;
   refresh: () => Promise<void>;
@@ -124,8 +124,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user, isLoading, pathname, router]);
 
   const signIn = useCallback(
-    async (email: string, password: string) => {
-      const signed = await apiLogin(email, password);
+    async (email: string, password: string, mfaCode?: string) => {
+      const signed = await apiLogin(email, password, mfaCode);
       setUser(signed);
       setError(null);
       router.replace(homeFor(signed.role));

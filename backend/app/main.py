@@ -56,6 +56,7 @@ app.add_middleware(
         "X-Atlas-Pdf-Sha256",
         "X-Atlas-Document-Status",
         "X-Atlas-Antivirus-Status",
+        "X-Atlas-MFA-Required",
     ],
 )
 

@@ -261,3 +261,19 @@ def test_status_informa_o_que_falta(client, headers_sem_mfa):
     depois = client.get("/api/v1/auth/mfa/status", headers=headers_sem_mfa).json()
     assert depois["active"] is True
     assert depois["recovery_codes_remaining"] == 10
+
+
+def test_navegador_consegue_ler_que_falta_o_segundo_fator(client, headers_sem_mfa, usuario_sem_mfa):
+    """Sem `Access-Control-Expose-Headers`, a tela de login não sabe que deve pedir o código."""
+    dados = _enroll(client, headers_sem_mfa)
+    _activate(client, headers_sem_mfa, dados["secret"])
+
+    resposta = client.post(
+        "/api/v1/auth/login",
+        headers={"Origin": "http://localhost:3000"},
+        json={"email": usuario_sem_mfa.email, "password": "senha-de-teste-123"},
+    )
+
+    assert resposta.status_code == 401
+    assert resposta.headers["X-Atlas-MFA-Required"] == "true"
+    assert "X-Atlas-MFA-Required" in resposta.headers["Access-Control-Expose-Headers"]

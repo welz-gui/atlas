@@ -19,12 +19,15 @@ const TOKEN_STORAGE_KEY = "atlas.token";
 export class ApiError extends Error {
   readonly status: number;
   readonly detail?: string;
+  /** O servidor recusou por falta de segundo fator, e não pela senha. */
+  readonly mfaRequired: boolean;
 
-  constructor(message: string, status: number, detail?: string) {
+  constructor(message: string, status: number, detail?: string, mfaRequired = false) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    this.mfaRequired = mfaRequired;
   }
 
   /** Verdadeiro quando o backend não pôde ser alcançado. */
@@ -101,7 +104,12 @@ async function request<T>(
       onUnauthorized?.();
     }
 
-    throw new ApiError(`A API respondeu ${response.status}.`, response.status, detail);
+    throw new ApiError(
+      `A API respondeu ${response.status}.`,
+      response.status,
+      detail,
+      response.headers?.get("X-Atlas-MFA-Required") === "true"
+    );
   }
 
   if (response.status === 204) return undefined as T;
@@ -527,11 +535,15 @@ interface TokenResponse {
   expires_in_minutes: number;
 }
 
-export async function login(email: string, password: string): Promise<CurrentUser> {
+export async function login(
+  email: string,
+  password: string,
+  mfaCode?: string
+): Promise<CurrentUser> {
   const token = await request<TokenResponse>("/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, ...(mfaCode ? { mfa_code: mfaCode } : {}) }),
     skipAuth: true,
   });
   setToken(token.access_token);
