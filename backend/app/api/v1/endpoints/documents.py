@@ -10,7 +10,7 @@ documento e de contar a verdade sobre o que aconteceu com o arquivo.
 import io
 import os
 import re
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from fastapi import (
     APIRouter,
@@ -18,14 +18,18 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Request,
     Response,
     UploadFile,
     status,
 )
 from fastapi.responses import StreamingResponse
+from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
+    CREDENTIALS_ERROR,
+    bearer_scheme,
     get_project_or_404,
     get_scoped_or_404,
     require_permission,
@@ -33,6 +37,7 @@ from app.api.deps import (
 )
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.security import decode_access_token
 from app.models.domain import Document, DocumentState, User
 from app.schemas.domain import DocumentResponse, DocumentUpload, ExtractionResponse, PurgeReportResponse
 from app.services.antivirus import ScanResult, get_scanner
@@ -40,7 +45,28 @@ from app.services.pdf_parser import PDFPlanParser
 from app.services.retention import mark_obsolete, purge_expired_documents
 from app.services.storage import ObjectNotFound, StoredObject, build_key, get_storage
 
-router = APIRouter()
+
+class SessionFirstRoute(APIRoute):
+    """Confere o token antes de ler o corpo.
+
+    O FastAPI grava o arquivo enviado em disco temporário antes de resolver as
+    dependências, então qualquer pessoa sem sessão poderia encher o disco. Aqui
+    só se confere a assinatura; usuário e permissão seguem com `require_permission`.
+    """
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def session_first(request: Request) -> Response:
+            credentials = await bearer_scheme(request)
+            if credentials is None or not decode_access_token(credentials.credentials):
+                raise CREDENTIALS_ERROR
+            return await handler(request)
+
+        return session_first
+
+
+router = APIRouter(route_class=SessionFirstRoute)
 
 #: Extensões aceitas. O nome enviado pelo cliente nunca é usado no
 #: armazenamento; a extensão serve para triagem e para nomear a chave interna.
@@ -267,7 +293,7 @@ def download_document(
         body(),
         media_type=document.content_type or "application/octet-stream",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
             "X-Atlas-Document-Status": document.status,
             "X-Atlas-Antivirus-Status": document.antivirus_status,
         },
@@ -343,7 +369,7 @@ def document_qrcode(
         media_type="image/svg+xml",
         headers={
             "X-Atlas-Document-Status": document.status,
-            "X-Atlas-Document-Version": document.version,
+            "X-Atlas-Document-Version": quote(document.version),
             "Cache-Control": "no-store",
         },
     )
