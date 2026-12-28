@@ -286,6 +286,7 @@ def deactivate_user(
             tenant_query(db, User, user)
             .filter(User.role == UserRole.OWNER, User.is_active.is_(True))
             .order_by(User.id)
+            .with_for_update()
             .all()
         )
         if all(owner.id == target.id for owner in owners):

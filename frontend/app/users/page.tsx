@@ -13,6 +13,7 @@ import {
   deactivateUser,
   fetchClientProjects,
   fetchUsers,
+  reactivateUser,
   setClientProjects,
 } from "@/lib/api";
 import { ROLE_LABELS, useAuth } from "@/lib/auth";
@@ -56,16 +57,17 @@ export default function UsersPage() {
     void load();
   }, [load]);
 
-  const deactivate = async (target: CurrentUser) => {
+  const toggleActive = async (target: CurrentUser) => {
     if (
+      target.is_active &&
       !window.confirm(
-        `Desativar ${target.name}? A pessoa perde o acesso agora, e ainda não há como reativar.`
+        `Desativar ${target.name}? A pessoa perde o acesso agora. Você pode reativar depois.`
       )
     )
       return;
     setActionError(null);
     try {
-      const updated = await deactivateUser(target.id);
+      const updated = await (target.is_active ? deactivateUser : reactivateUser)(target.id);
       setUsers((all) => all && all.map((u) => (u.id === updated.id ? updated : u)));
     } catch (err) {
       setActionError(errorText(err));
@@ -151,7 +153,7 @@ export default function UsersPage() {
                         )}
                         {u.id !== me?.id && (
                           <button
-                            onClick={() => void deactivate(u)}
+                            onClick={() => void toggleActive(u)}
                             className="text-red-400 hover:text-red-300 font-semibold"
                           >
                             Desativar
@@ -159,7 +161,15 @@ export default function UsersPage() {
                         )}
                       </div>
                     ) : (
-                      <span className="text-slate-500">Desativado</span>
+                      <div className="flex gap-4">
+                        <span className="text-slate-500">Desativado</span>
+                        <button
+                          onClick={() => void toggleActive(u)}
+                          className="text-cyan-400 hover:text-cyan-300 font-semibold"
+                        >
+                          Reativar
+                        </button>
+                      </div>
                     )}
                   </td>
                 </tr>
