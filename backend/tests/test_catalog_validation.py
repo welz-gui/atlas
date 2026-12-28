@@ -70,6 +70,107 @@ def test_importacao_nao_sobrescreve_regra_publicada(db_session, seeded_catalog):
     assert rule.state == RuleState.VIGENTE
 
 
+@pytest.mark.parametrize(
+    "acoes, estado",
+    [
+        (["publicar"], RuleState.VIGENTE),
+        (["publicar", "suspender"], RuleState.SUSPENSA),
+        (["revogar"], RuleState.REVOGADA),
+        (["rejeitar"], RuleState.RASCUNHO_EXTRAIDO_POR_IA),
+    ],
+)
+def test_reimportar_nao_desfaz_a_decisao_do_curador(
+    client, db_session, curator_headers, rule, source_document, acoes, estado
+):
+    for acao in acoes:
+        response = client.post(
+            f"/api/v1/catalog/rules/{rule.id}/validate",
+            headers=curator_headers,
+            json={
+                "action": acao,
+                "source_document_id": source_document["id"],
+                "source_article": "Art. 45",
+            },
+        )
+        assert response.status_code == 200, response.text
+
+    resumo = client.post("/api/v1/catalog/import", headers=curator_headers).json()
+
+    assert resumo == {"created": 0, "updated": 6, "skipped_validated": 1}
+    db_session.refresh(rule)
+    assert rule.state == estado
+
+
+# --- Datas de vigência -------------------------------------------------------
+
+
+@pytest.mark.parametrize("data", ["31/12/2024", "2024-13-01", "em breve", ""])
+def test_data_de_vigencia_invalida_e_recusada(
+    client, db_session, curator_headers, rule, source_document, data
+):
+    """Ignorada, a data deixaria a regra valendo desde sempre."""
+    response = client.post(
+        f"/api/v1/catalog/rules/{rule.id}/validate",
+        headers=curator_headers,
+        json={
+            "action": "publicar",
+            "source_document_id": source_document["id"],
+            "source_article": "Art. 45",
+            "effective_from": data,
+        },
+    )
+    assert response.status_code == 422
+    assert "AAAA-MM-DD" in response.text
+    db_session.refresh(rule)
+    assert rule.state == RuleState.EM_VALIDACAO
+
+    documento = {"jurisdiction": "BR-RS-4311403", "title": "Lei", "effective_until": data}
+    assert (
+        client.post(
+            "/api/v1/catalog/documents", headers=curator_headers, json=documento
+        ).status_code
+        == 422
+    )
+
+
+def test_data_de_vigencia_valida_e_gravada(client, curator_headers, rule, source_document):
+    response = client.post(
+        f"/api/v1/catalog/rules/{rule.id}/validate",
+        headers=curator_headers,
+        json={
+            "action": "publicar",
+            "source_document_id": source_document["id"],
+            "source_article": "Art. 45",
+            "effective_from": "2024-12-31",
+        },
+    )
+    assert response.json()["effective_from"] == "2024-12-31"
+
+
+def test_importacao_diz_qual_regra_tem_data_invalida(
+    client, db_session, curator_headers, rule, tmp_path, monkeypatch
+):
+    from app.regulatory import catalog
+
+    (tmp_path / "cidade.yaml").write_text(
+        "jurisdiction: {code: BR-RS-4311403}\n"
+        "rules:\n"
+        "  - {rule_id: lajeado_recuo_frontal_z2, state: em_validacao, effective_until: 31/12/2024}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(catalog, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(RegulatoryCatalog.load_seed_files.__func__, "__defaults__", (str(tmp_path),))
+    titulo = rule.title
+
+    response = client.post("/api/v1/catalog/import", headers=curator_headers)
+
+    assert response.status_code == 422
+    assert "cidade.yaml/lajeado_recuo_frontal_z2" in response.json()["detail"]
+    assert "31/12/2024" in response.json()["detail"]
+    db_session.refresh(rule)
+    assert rule.title == titulo
+
+
 # --- Fila de validação -------------------------------------------------------
 
 def test_fila_lista_regras_pendentes(client, curator_headers, seeded_catalog):

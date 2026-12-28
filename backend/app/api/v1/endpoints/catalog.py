@@ -271,6 +271,9 @@ def import_catalog(
 ):
     """Reimporta os arquivos de semente.
 
-    Regras já publicadas por um validador não são sobrescritas.
+    Só atualiza regras em validação; as já decididas pelo curador ficam como estão.
     """
-    return CatalogImportResponse(**import_seed_catalog(db))
+    try:
+        return CatalogImportResponse(**import_seed_catalog(db))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc

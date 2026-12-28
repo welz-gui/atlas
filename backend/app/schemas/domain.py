@@ -1,7 +1,9 @@
 from fastapi import Form
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 from typing import Annotated, Any, Dict, List, Optional
 from datetime import datetime
+
+from app.regulatory.catalog import iso_date
 
 # =============================================================================
 # Autenticação e organização
@@ -287,6 +289,9 @@ class RegulatoryAnalysisReport(BaseModel):
 # Catálogo regulatório (§7)
 # =============================================================================
 
+IsoDate = Annotated[str, AfterValidator(iso_date)]
+
+
 class RegulatoryDocumentBase(BaseModel):
     jurisdiction: str
     doc_type: str = "lei"
@@ -301,6 +306,8 @@ class RegulatoryDocumentBase(BaseModel):
 
 class RegulatoryDocumentCreate(RegulatoryDocumentBase):
     state: str = "catalogado"
+    effective_from: Optional[IsoDate] = None
+    effective_until: Optional[IsoDate] = None
 
 
 class RegulatoryDocumentResponse(RegulatoryDocumentBase):
@@ -349,7 +356,7 @@ class RuleValidationRequest(BaseModel):
     #: Obrigatórios ao publicar: sem fonte conferida a regra não pode ser vigente.
     source_document_id: Optional[str] = None
     source_article: Optional[str] = None
-    effective_from: Optional[str] = None
+    effective_from: Optional[IsoDate] = None
 
 
 class RuleValidationEventResponse(BaseModel):
