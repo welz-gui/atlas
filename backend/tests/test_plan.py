@@ -99,3 +99,52 @@ def test_tarefas_de_projeto_inexistente_ou_de_outro_tenant_respondem_404(
     assert client.get(
         f"/api/v1/projects/{project['id']}/tasks", headers=auth_headers(client, intruso.email)
     ).status_code == 404
+
+
+def test_editar_tarefa_so_aceita_etapa_do_proprio_empreendimento(
+    client, engineer_headers, db_session, org, project
+):
+    """A criação já recusava; a edição gravava o vínculo com qualquer etapa."""
+    from tests.conftest import auth_headers, make_org, make_user
+
+    def etapa(headers, project_id):
+        r = client.post(
+            f"/api/v1/projects/{project_id}/eap",
+            json={"code": "1", "name": "Etapa"},
+            headers=headers,
+        )
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    def outro_projeto(headers):
+        r = client.post("/api/v1/projects", json={"name": "Outro"}, headers=headers)
+        assert r.status_code == 201, r.text
+        return r.json()["id"]
+
+    concorrente = make_user(db_session, make_org(db_session, "Concorrente"), email="c@atlas-qa.com")
+    headers_concorrente = auth_headers(client, concorrente.email)
+
+    propria = etapa(engineer_headers, project["id"])
+    tarefa = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        json={"title": "Conferir", "eap_item_id": propria},
+        headers=engineer_headers,
+    ).json()
+
+    def editar(**corpo):
+        return client.patch(f"/api/v1/tasks/{tarefa['id']}", json=corpo, headers=engineer_headers)
+
+    for alheia in (
+        etapa(engineer_headers, outro_projeto(engineer_headers)),
+        etapa(headers_concorrente, outro_projeto(headers_concorrente)),
+        "nao-existe",
+        "",
+    ):
+        resposta = editar(eap_item_id=alheia, title="Não deveria gravar")
+        assert resposta.status_code == 422, alheia
+
+    # A recusa não grava nada, e o que é legítimo continua funcionando.
+    atual = editar(status="concluida").json()
+    assert (atual["title"], atual["eap_item_id"]) == ("Conferir", propria)
+    assert editar(eap_item_id=None).json()["eap_item_id"] is None
+    assert editar(eap_item_id=propria).json()["eap_item_id"] == propria

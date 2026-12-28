@@ -385,6 +385,12 @@ class AskContext:
     provider: Optional[AIProvider] = None
 
 
+#: O próprio modelo disse que o contexto não bastava.
+_INSUFFICIENT_CONTEXT_WARNING = (
+    "O modelo indicou que o catálogo não sustenta uma resposta completa para esta consulta."
+)
+
+
 def _return_baseline(
     context: AskContext,
     baseline: AssistantResponse,
@@ -472,10 +478,7 @@ def _process_model_response(
             retrieved_keys=retrieved_keys,
             cited_keys=citadas,
             provider_name=engine.name,
-            warning=(
-                "O modelo indicou que o catálogo não sustenta uma resposta completa para "
-                "esta consulta."
-            ),
+            warning=_INSUFFICIENT_CONTEXT_WARNING,
             result=result,
             response_json=parsed.model_dump(),
             grounded=True,
@@ -637,7 +640,12 @@ def ask(context: AskContext) -> AssistantResponse:
 
     cached = _lookup_cache(db, context.user.organization_id, request_hash)
     if cached and cached.response_json:
-        resposta = AssistantResponse(**cached.response_json)
+        if cached.response_json.get("answered_from_context") is False:
+            # O registro guarda o que o modelo disse; o usuário recebeu o catálogo.
+            resposta = baseline
+            resposta.warnings.append(_INSUFFICIENT_CONTEXT_WARNING)
+        else:
+            resposta = AssistantResponse(**cached.response_json)
         resposta.interaction_id = cached.id
         resposta.served_from_cache = True
         return resposta

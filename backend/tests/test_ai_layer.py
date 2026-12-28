@@ -316,6 +316,26 @@ def test_resposta_identica_vem_do_cache(db_session, engineer, seeded_catalog):
     assert segunda.answer == primeira.answer
 
 
+def test_pergunta_repetida_sem_base_no_catalogo_volta_do_cache(
+    db_session, engineer, seeded_catalog
+):
+    """O registro guarda a resposta crua do modelo, que não é a entregue."""
+    provider = FakeProvider(
+        parsed=AssistantAnswer(
+            answer="Acho que são uns 3 metros.", cited_rule_keys=[], answered_from_context=False
+        )
+    )
+
+    primeira = ask(AskContext(db=db_session, query="recuo frontal", user=engineer, provider=provider))
+    segunda = ask(AskContext(db=db_session, query="recuo frontal", user=engineer, provider=provider))
+
+    assert len(provider.calls) == 1
+    assert segunda.served_from_cache is True
+    assert segunda.interaction_id == primeira.interaction_id
+    assert segunda.is_ai_generated is False
+    assert (segunda.answer, segunda.warnings) == (primeira.answer, primeira.warnings)
+
+
 def test_regra_alterada_invalida_o_cache(
     db_session, engineer, validator, seeded_catalog
 ):

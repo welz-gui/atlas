@@ -79,6 +79,20 @@ def create_eap_item(
 
 # --- Tarefas ----------------------------------------------------------------
 
+def _require_project_eap_item(db: Session, user: User, project_id: str, eap_item_id: str) -> None:
+    """422 se a etapa não for deste empreendimento — vale para criar e editar."""
+    found = (
+        tenant_query(db, EAPItem, user)
+        .filter(EAPItem.id == eap_item_id, EAPItem.project_id == project_id)
+        .first()
+    )
+    if not found:
+        raise HTTPException(
+            status_code=422,
+            detail="Item de EAP não encontrado neste empreendimento.",
+        )
+
+
 @router.get("/projects/{project_id}/tasks", response_model=List[TaskItemResponse])
 def list_project_tasks(
     project_id: str, user: User = Depends(require_permission("field:read")), db: Session = Depends(get_db)
@@ -110,17 +124,8 @@ def create_task_item(
     if existente:
         return existente
 
-    if payload.eap_item_id:
-        eap_item = (
-            tenant_query(db, EAPItem, user)
-            .filter(EAPItem.id == payload.eap_item_id, EAPItem.project_id == project_id)
-            .first()
-        )
-        if not eap_item:
-            raise HTTPException(
-                status_code=422,
-                detail="Item de EAP não encontrado neste empreendimento.",
-            )
+    if payload.eap_item_id is not None:
+        _require_project_eap_item(db, user, project_id, payload.eap_item_id)
 
     task = TaskItem(
         organization_id=user.organization_id,
@@ -149,6 +154,8 @@ def update_task_item(
     db: Session = Depends(get_db),
 ):
     task = get_scoped_or_404(db, TaskItem, task_id, user, "Tarefa")
+    if payload.eap_item_id is not None:
+        _require_project_eap_item(db, user, task.project_id, payload.eap_item_id)
     for key, value in payload.model_dump(exclude_unset=True).items():
         setattr(task, key, value)
     db.commit()
