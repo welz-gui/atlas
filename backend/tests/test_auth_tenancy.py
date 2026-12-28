@@ -109,6 +109,82 @@ def test_ultimo_responsavel_nao_e_desativado(client, db_session, org):
     assert primeiro.is_active is True
 
 
+NOVA_SENHA = "senha-provisoria-1"
+
+
+def _definir_senha(client, headers, alvo, senha=NOVA_SENHA):
+    return client.put(
+        f"/api/v1/users/{alvo.id}/password", headers=headers, json={"new_password": senha}
+    )
+
+
+def test_nova_senha_devolve_o_acesso_a_quem_esqueceu(client, db_session, org, engineer):
+    admin = auth_headers(client, make_user(db_session, org, UserRole.ADMIN).email)
+    antiga = auth_headers(client, engineer.email)
+    login = {"email": engineer.email, "password": TEST_PASSWORD}
+    # Quem esqueceu costuma chegar aqui já bloqueado por tentativas.
+    for _ in range(5):
+        client.post("/api/v1/auth/login", json={**login, "password": "chute-errado-1"})
+    assert client.post("/api/v1/auth/login", json=login).status_code == 401
+
+    resposta = _definir_senha(client, admin, engineer)
+    assert resposta.status_code == 200, resposta.text
+    assert "password" not in resposta.text and NOVA_SENHA not in resposta.text
+
+    assert client.get("/api/v1/projects", headers=antiga).status_code == 401
+    assert client.post("/api/v1/auth/login", json=login).status_code == 401
+    nova = client.post("/api/v1/auth/login", json={**login, "password": NOVA_SENHA})
+    assert nova.status_code == 200
+
+
+def test_nova_senha_nao_dispensa_o_segundo_fator(client, db_session, org):
+    dono = auth_headers(client, make_user(db_session, org, UserRole.OWNER).email)
+    alvo = make_user(db_session, org, UserRole.ADMIN)
+
+    assert _definir_senha(client, dono, alvo).status_code == 200
+    login = client.post(
+        "/api/v1/auth/login", json={"email": alvo.email, "password": NOVA_SENHA}
+    )
+    assert login.status_code == 401
+    assert login.headers["X-Atlas-MFA-Required"] == "true"
+
+
+@pytest.mark.parametrize(
+    "ator, alvo, esperado",
+    [
+        (UserRole.ADMIN, UserRole.OWNER, 403),
+        (UserRole.OWNER, UserRole.OWNER, 200),
+        # O curador publica regra para todas as organizações, não só para a dele.
+        (UserRole.OWNER, UserRole.CURATOR, 403),
+        (UserRole.ENGINEER, UserRole.INSPECTOR, 403),
+    ],
+)
+def test_quem_pode_definir_a_senha_de_quem(client, db_session, org, ator, alvo, esperado):
+    quem = make_user(db_session, org, ator, "quem@atlas-qa.com")
+    pessoa = make_user(db_session, org, alvo, "pessoa@atlas-qa.com")
+
+    resposta = _definir_senha(client, auth_headers(client, quem.email), pessoa)
+    assert resposta.status_code == esperado, resposta.text
+    db_session.refresh(pessoa)
+    assert verify_password(NOVA_SENHA, pessoa.password_hash) is (esperado == 200)
+
+
+def test_nova_senha_recusa_a_propria_a_curta_e_a_de_outra_organizacao(
+    client, db_session, org, engineer
+):
+    dono = make_user(db_session, org, UserRole.OWNER)
+    vizinho = make_user(db_session, make_org(db_session, "Concorrente S.A."), UserRole.OWNER)
+    headers = auth_headers(client, dono.email)
+
+    # A própria passa pela troca que exige a senha atual.
+    assert _definir_senha(client, headers, dono).status_code == 400
+    assert _definir_senha(client, headers, engineer, "curta").status_code == 422
+    assert _definir_senha(client, headers, vizinho).status_code == 404
+    for pessoa in (dono, engineer, vizinho):
+        db_session.refresh(pessoa)
+        assert verify_password(TEST_PASSWORD, pessoa.password_hash)
+
+
 def test_senha_nao_e_persistida_em_claro(db_session, engineer):
     assert engineer.password_hash != TEST_PASSWORD
     assert engineer.password_hash.startswith("$argon2")

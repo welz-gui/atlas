@@ -15,6 +15,7 @@ import {
   fetchUsers,
   reactivateUser,
   setClientProjects,
+  setUserPassword,
 } from "@/lib/api";
 import { ROLE_LABELS, useAuth } from "@/lib/auth";
 import { fromApi } from "@/lib/dates";
@@ -35,6 +36,12 @@ function errorText(err: unknown): string {
   return (err instanceof ApiError && err.detail) || (err as Error).message;
 }
 
+/** Espelha a recusa do servidor, só para não oferecer o que ele negaria. */
+function canSetPassword(me: CurrentUser | null, target: CurrentUser): boolean {
+  if (target.id === me?.id || target.role === "curator") return false;
+  return target.role !== "owner" || me?.role === "owner";
+}
+
 export default function UsersPage() {
   const { user: me } = useAuth();
   const [users, setUsers] = useState<CurrentUser[] | null>(null);
@@ -42,6 +49,8 @@ export default function UsersPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [linking, setLinking] = useState<CurrentUser | null>(null);
+  const [resetting, setResetting] = useState<CurrentUser | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -66,6 +75,7 @@ export default function UsersPage() {
     )
       return;
     setActionError(null);
+    setNotice(null);
     try {
       const updated = await (target.is_active ? deactivateUser : reactivateUser)(target.id);
       setUsers((all) => all && all.map((u) => (u.id === updated.id ? updated : u)));
@@ -116,6 +126,12 @@ export default function UsersPage() {
         </p>
       )}
 
+      {notice && (
+        <p role="status" className="text-xs text-emerald-300">
+          {notice}
+        </p>
+      )}
+
       {users && (
         <div className="glass-panel rounded-2xl overflow-x-auto">
           <table className="w-full text-xs text-left">
@@ -149,6 +165,18 @@ export default function UsersPage() {
                             className="text-cyan-400 hover:text-cyan-300 font-semibold"
                           >
                             Escolher obras
+                          </button>
+                        )}
+                        {canSetPassword(me, u) && (
+                          <button
+                            onClick={() => {
+                              setActionError(null);
+                              setNotice(null);
+                              setResetting(u);
+                            }}
+                            className="text-cyan-400 hover:text-cyan-300 font-semibold"
+                          >
+                            Definir nova senha
                           </button>
                         )}
                         {u.id !== me?.id && (
@@ -191,6 +219,18 @@ export default function UsersPage() {
         />
       )}
       {linking && <ClientProjectsModal client={linking} onClose={() => setLinking(null)} />}
+      {resetting && (
+        <NewPasswordModal
+          target={resetting}
+          onClose={() => setResetting(null)}
+          onSaved={() => {
+            setNotice(
+              `Nova senha de ${resetting.name} definida. As sessões abertas foram encerradas.`
+            );
+            setResetting(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -299,6 +339,72 @@ function NewUserModal({
           </button>
           <button type="submit" disabled={isSaving} className={PRIMARY}>
             {isSaving ? "Salvando..." : "Criar usuário"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function NewPasswordModal({
+  target,
+  onClose,
+  onSaved,
+}: {
+  target: CurrentUser;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setIsSaving(true);
+    setError(null);
+    try {
+      await setUserPassword(target.id, password);
+      onSaved();
+    } catch (err) {
+      setError(errorText(err));
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={`Nova senha de ${target.name}`}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <p className="text-xs text-slate-400">
+          As sessões abertas da pessoa são encerradas e o segundo fator continua valendo. Passe a
+          senha por um canal seguro e peça que ela troque em Segurança da conta.
+        </p>
+        {error && (
+          <p role="alert" className="text-xs text-red-300">
+            {error}
+          </p>
+        )}
+        <label className="block text-[11px] font-semibold text-slate-400 space-y-1.5">
+          <span>Nova senha (mínimo de 10 caracteres)</span>
+          {/* Visível de propósito: quem digita precisa repassá-la sem erro. */}
+          <input
+            type="text"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            minLength={10}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            className={FIELD}
+          />
+        </label>
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} className={SECONDARY}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={isSaving} className={PRIMARY}>
+            {isSaving ? "Salvando..." : "Salvar senha"}
           </button>
         </div>
       </form>

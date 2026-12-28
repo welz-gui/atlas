@@ -275,6 +275,7 @@ restritos à organização do usuário.
 | `GET` | `/api/v1/portal/projects` | Visão de acompanhamento do cliente (§8.22) |
 | `PATCH` | `/api/v1/users/{id}/deactivate` | Encerra o acesso e as sessões; recusa o último `owner` ativo |
 | `PATCH` | `/api/v1/users/{id}/reactivate` | Devolve o acesso, com a senha e as obras de antes |
+| `PUT` | `/api/v1/users/{id}/password` | Define a senha de quem esqueceu a sua; encerra as sessões e mantém o segundo fator |
 | `PUT` | `/api/v1/users/{id}/projects` | Define as obras que um `client` vê; sem vínculo, nenhuma |
 | `POST` | `/api/v1/daily-logs/{id}/sign` | Assina o diário: quem, quando e hash do conteúdo |
 | `GET` | `/api/v1/metrics` | Métricas do §11 e o veredicto do Portão 0 → 1 |

@@ -11,8 +11,11 @@ import {
   fetchUsers,
   reactivateUser,
   setClientProjects,
+  setUserPassword,
 } from "@/lib/api";
 import UsersPage from "./page";
+
+const eu = vi.hoisted(() => ({ id: "dona", role: "owner" }));
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -22,10 +25,11 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   fetchUsers: vi.fn(),
   reactivateUser: vi.fn(),
   setClientProjects: vi.fn(),
+  setUserPassword: vi.fn(),
 }));
 vi.mock("@/lib/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth")>()),
-  useAuth: () => ({ user: { id: "dona" } }),
+  useAuth: () => ({ user: eu }),
 }));
 vi.mock("@/lib/useProjects", () => ({
   useProjects: () => ({
@@ -46,6 +50,7 @@ const CLIENTE = pessoa("cli", "Carlos", "client");
 describe("UsersPage", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    Object.assign(eu, { id: "dona", role: "owner" });
     vi.mocked(fetchUsers).mockResolvedValue([DONA, CLIENTE]);
     vi.mocked(fetchClientProjects).mockResolvedValue({ project_ids: ["p1", "fora-da-lista"] });
     vi.mocked(setClientProjects).mockResolvedValue({ project_ids: [] });
@@ -127,6 +132,44 @@ describe("UsersPage", () => {
     expect(reactivateUser).toHaveBeenCalledWith("cli");
     expect(await screen.findByRole("button", { name: "Desativar" })).toBeInTheDocument();
     expect(screen.queryByText("Desativado")).not.toBeInTheDocument();
+  });
+
+  it("define a nova senha e avisa como a pessoa entra", async () => {
+    vi.mocked(setUserPassword).mockResolvedValue(CLIENTE);
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    await user.click(await screen.findByRole("button", { name: /definir nova senha/i }));
+    await user.type(screen.getByLabelText(/^nova senha \(/i), "senha-provisoria-1");
+    await user.click(screen.getByRole("button", { name: /salvar senha/i }));
+
+    expect(setUserPassword).toHaveBeenCalledWith("cli", "senha-provisoria-1");
+    expect(await screen.findByRole("status")).toHaveTextContent("Nova senha de Carlos definida");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("mostra o motivo quando o servidor recusa a nova senha", async () => {
+    vi.mocked(setUserPassword).mockRejectedValue(new ApiError("403", 403, "Só um responsável."));
+    const user = userEvent.setup();
+    render(<UsersPage />);
+    await user.click(await screen.findByRole("button", { name: /definir nova senha/i }));
+    await user.type(screen.getByLabelText(/^nova senha \(/i), "senha-provisoria-1");
+    await user.click(screen.getByRole("button", { name: /salvar senha/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Só um responsável.");
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("não oferece nova senha onde o servidor recusaria", async () => {
+    Object.assign(eu, { id: "adm", role: "admin" });
+    vi.mocked(fetchUsers).mockResolvedValue([
+      DONA,
+      pessoa("adm", "Ana", "admin"),
+      pessoa("cur", "Caio", "curator"),
+    ]);
+    render(<UsersPage />);
+
+    expect(await screen.findByText("Caio")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /definir nova senha/i })).not.toBeInTheDocument();
   });
 
   it("mostra o motivo quando o servidor recusa desativar", async () => {
