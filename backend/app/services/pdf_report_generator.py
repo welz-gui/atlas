@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -87,6 +88,11 @@ class RegulatoryReportGenerator:
         }
 
     # -- helpers -----------------------------------------------------------
+    @staticmethod
+    def _literal(data: Dict[str, Any]) -> Dict[str, Any]:
+        """Escapa os textos: `Paragraph` lê marcação, inclusive `<img src=...>`."""
+        return {k: escape(v) if isinstance(v, str) else v for k, v in data.items()}
+
     @staticmethod
     def _fmt(value: Any, unit: str = "", decimals: int = 2) -> str:
         """Formata um parâmetro. Ausência é dita, nunca preenchida com zero."""
@@ -323,13 +329,19 @@ class RegulatoryReportGenerator:
         validations: List[Dict[str, Any]],
         run_data: Optional[Dict[str, Any]] = None,
     ) -> bytes:
-        run_data = run_data or {}
+        # Metadado do PDF, não `Paragraph`: vai sem escape.
+        title = f"Pré-análise urbanística — {project_data.get('name', '')}"
+        # Daqui em diante todo texto de fora já está escapado; a única marcação
+        # é a escrita neste arquivo.
+        project_data = cls._literal(project_data)
+        validations = [cls._literal(item) for item in validations]
+        run_data = cls._literal(run_data or {})
         styles = cls._styles()
         buffer = io.BytesIO()
         doc = SimpleDocTemplate(
             buffer, pagesize=A4,
             rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36,
-            title=f"Pré-análise urbanística — {project_data.get('name', '')}",
+            title=title,
             author="Atlas",
         )
 
