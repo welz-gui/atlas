@@ -7,9 +7,6 @@ module.exports = {
   ],
   theme: {
     extend: {
-      fontFamily: {
-        sans: ['var(--font-sans)', 'sans-serif'],
-      },
       colors: {
         brand: {
           50: '#f0f7ff',

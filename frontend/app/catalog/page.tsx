@@ -26,6 +26,7 @@ import {
   validateRule,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { fromApi } from "@/lib/dates";
 import { projectShortLabel, useProjects } from "@/lib/useProjects";
 import {
   EmptyState,
@@ -590,7 +591,7 @@ function RuleDetailModal({
                 </p>
                 <p className="text-slate-500 mt-0.5">
                   {event.actor_name ?? "—"} •{" "}
-                  {new Date(event.created_at).toLocaleString("pt-BR")}
+                  {fromApi(event.created_at).toLocaleString("pt-BR")}
                 </p>
                 {event.notes && <p className="text-slate-400 mt-1">{event.notes}</p>}
               </div>
