@@ -543,15 +543,16 @@ def test_token_de_outra_organizacao_nao_colide(
 
     outra = make_org(db_session, "Concorrente S.A.")
     intruso = make_user(db_session, outra, UserRole.OWNER, "intruso-token@atlas-qa.com")
+    headers = auth_headers(client, intruso.email)
     outro_projeto = client.post(
         "/api/v1/projects",
-        headers=auth_headers(client, intruso.email),
+        headers=headers,
         json={"name": "Obra da outra org", "lot_area": 300.0},
     ).json()
 
     resposta = client.post(
         f"/api/v1/projects/{outro_projeto['id']}/daily-logs",
-        headers=auth_headers(client, intruso.email),
+        headers=headers,
         json={**payload, "activities_done": "Registro da organização B."},
     )
     assert resposta.status_code == 201

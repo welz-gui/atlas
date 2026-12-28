@@ -27,7 +27,7 @@ def _trocar(client, headers, atual, nova=NOVA):
 
 def _codigo(email, janela=0):
     """Código do usuário de teste; `janela=1` é o próximo que o aplicativo mostrará."""
-    return pyotp.TOTP(_MFA_SECRETS[email]).at(int(time.time()), janela)
+    return pyotp.TOTP(_MFA_SECRETS[email]).at(int(time.time()) + 30 * janela)
 
 
 def _codigo_errado(email):
