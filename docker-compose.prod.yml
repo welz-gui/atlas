@@ -33,6 +33,8 @@ x-backend-env: &backend-env
   S3_BUCKET: ${S3_BUCKET:-}
   S3_REGION: ${S3_REGION:-}
   S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+  ANTIVIRUS_BACKEND: ${ANTIVIRUS_BACKEND:-clamav}
+  ANTIVIRUS_HOST: ${ANTIVIRUS_HOST:-clamav}
   ANTIVIRUS_SOCKET: ${ANTIVIRUS_SOCKET:-}
   ANTIVIRUS_REQUIRED: ${ANTIVIRUS_REQUIRED:-true}
   OBSOLETE_RETENTION_DAYS: ${OBSOLETE_RETENTION_DAYS:-0}
@@ -58,6 +60,17 @@ services:
     restart: always
     volumes:
       - redisdata:/data
+
+  # Antivírus dos arquivos enviados (§6.6). 1.4 é a versão de suporte longo.
+  # Pede 4 GB de memória: a base ocupa mais de 1 GB, e o dobro ao se atualizar.
+  #
+  # Sem `ports` de propósito: o clamd não tem senha nem cifra. E a API não
+  # espera por ele: enquanto carrega, só o envio de arquivo é recusado.
+  clamav:
+    image: clamav/clamav:1.4
+    restart: always
+    volumes:
+      - clamdb:/var/lib/clamav
 
   # Passo de migração. Termina; não fica de pé.
   migrate:
@@ -107,4 +120,5 @@ services:
 volumes:
   pgdata:
   redisdata:
+  clamdb:
   uploads:

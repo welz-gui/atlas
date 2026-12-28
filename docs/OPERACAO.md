@@ -223,6 +223,20 @@ Três decisões ficam explícitas na composição:
 O passo 1 não é cerimônia: migração que falha no meio deixa o esquema em estado
 intermediário, e o backup é o caminho de volta.
 
+### Antivírus
+
+O serviço `clamav` examina todo arquivo enviado. **Reserve 4 GB de memória só para
+ele:** a base de assinaturas ocupa mais de 1 GB, e o dobro enquanto se atualiza, o
+que acontece sozinho uma vez por dia. O servidor precisa de saída para a internet.
+
+Ele leva alguns minutos para carregar. Até lá, ou se cair, a API continua no ar e
+recusa só o envio de arquivos, com 503. O estado aparece em
+`GET /api/v1/health/ready`, no campo `antivirus`.
+
+Para usar um clamd de fora da composição, defina `ANTIVIRUS_HOST`. Servidor sem
+memória para isso pode subir com `ANTIVIRUS_BACKEND=none` e
+`ANTIVIRUS_REQUIRED=false`; os documentos entram marcados como `nao_verificado`.
+
 ### Clientes e obras
 
 O papel `client` só vê no portal as obras a que foi vinculado. Numa instalação
