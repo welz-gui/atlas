@@ -48,7 +48,7 @@ class UserRole:
     VALIDATOR = "validator"    # confere: métricas e proveniência da IA da organização
     ENGINEER = "engineer"      # opera projetos, documentos, obra
     INSPECTOR = "inspector"    # campo: diário, tarefas, inspeções
-    CLIENT = "client"          # somente leitura do próprio empreendimento
+    CLIENT = "client"          # somente o portal de acompanhamento (§8.22)
     #: Publica no catálogo regulatório (§7.5), que é de **todas** as
     #: organizações. Por isso nenhuma organização o concede: vem de
     #: `grant_curator.py`, na operação da plataforma.

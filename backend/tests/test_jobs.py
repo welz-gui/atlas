@@ -832,7 +832,7 @@ def test_cliente_nao_dispara_analise(client, db_session, org, project):
 
 
 def test_descricao_da_fila_nao_carrega_a_url():
-    """`describe()` vai na resposta de quem enfileira — inclusive do papel `client`."""
+    """`describe()` vai na resposta de quem enfileira."""
     from app.workers.queue import RedisQueue
 
     fila = RedisQueue(url="redis://:segredo@redis.interno:6379/0")

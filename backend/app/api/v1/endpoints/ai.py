@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.ai import service as ai_service
 from app.ai.provider import get_provider
-from app.api.deps import get_current_user, require_permission
+from app.api.deps import require_permission
 from app.core.database import get_db
 from app.models.domain import AIInteraction, Project, RegulatoryDocument, User
 from app.services.regulatory_engine import RegulatoryEngine
@@ -80,7 +80,7 @@ class AIStatusResponse(BaseModel):
 
 
 @router.get("/ai/status", response_model=AIStatusResponse)
-def ai_status(user: User = Depends(get_current_user)):
+def ai_status(user: User = Depends(require_permission("catalog:read"))):
     """Diz se há modelo por trás — a interface precisa poder ser honesta."""
     provider = get_provider()
     return AIStatusResponse(
@@ -94,7 +94,7 @@ def ai_status(user: User = Depends(get_current_user)):
 @router.post("/ai/chat", response_model=AIChatResponse)
 def atlas_ai_chat(
     req: AIChatRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("catalog:read")),
     db: Session = Depends(get_db),
 ):
     project: Optional[Project] = None

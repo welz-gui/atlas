@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user, get_project_or_404, require_permission, tenant_query
+from app.api.deps import get_project_or_404, require_permission, tenant_query
 from app.core.database import get_db
 from app.models.domain import AnalysisRun, User, ValidationRecord
 from app.schemas.domain import (
@@ -56,7 +56,7 @@ def evaluate_project_rules(
 )
 def get_project_validations(
     project_id: str,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("project:read")),
     db: Session = Depends(get_db),
 ):
     """Verificações da análise mais recente."""
@@ -76,7 +76,7 @@ def get_project_validations(
 )
 def list_analysis_runs(
     project_id: str,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("project:read")),
     db: Session = Depends(get_db),
 ):
     """Histórico completo de análises — nada é sobrescrito (§3.5)."""
@@ -91,7 +91,7 @@ def list_analysis_runs(
 
 @router.get("/analysis-runs/{run_id}", response_model=AnalysisRunDetail)
 def get_analysis_run(
-    run_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    run_id: str, user: User = Depends(require_permission("project:read")), db: Session = Depends(get_db)
 ):
     run = tenant_query(db, AnalysisRun, user).filter(AnalysisRun.id == run_id).first()
     if not run:
@@ -103,7 +103,7 @@ def get_analysis_run(
 def generate_regulatory_pdf_report(
     project_id: str,
     run_id: Optional[str] = None,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("project:read")),
     db: Session = Depends(get_db),
 ):
     """Renderiza o laudo de uma análise **já existente**.

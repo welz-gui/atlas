@@ -59,8 +59,8 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
  *
  * O portal é o que existe para o contratante — e é o único item que ele vê.
  * A restrição real está no servidor: o portal filtra o que pode ser entregue,
- * e as rotas de escrita continuam recusando este papel. Aqui é só para não
- * oferecer a ele telas que trariam informação em conferência técnica.
+ * e as demais rotas recusam este papel. Aqui é só para não oferecer a ele
+ * telas que não abririam.
  */
 const CLIENT_NAV: { title: string; items: NavItem[] }[] = [
   {

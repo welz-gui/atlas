@@ -6,7 +6,6 @@ from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
-    get_current_user,
     get_project_or_404,
     require_permission,
     tenant_query,
@@ -32,7 +31,7 @@ router = APIRouter()
 
 @router.get("/organizations", response_model=list[OrganizationResponse])
 def list_organizations(
-    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    user: User = Depends(require_permission("project:read")), db: Session = Depends(get_db)
 ):
     """Somente a organização do usuário — não há listagem global."""
     return db.query(Organization).filter(Organization.id == user.organization_id).all()
@@ -78,13 +77,13 @@ def create_project(
 
 
 @router.get("/projects", response_model=list[ProjectResponse])
-def list_projects(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_projects(user: User = Depends(require_permission("project:read")), db: Session = Depends(get_db)):
     return tenant_query(db, Project, user).all()
 
 
 @router.get("/projects/{project_id}", response_model=ProjectResponse)
 def get_project(
-    project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: str, user: User = Depends(require_permission("project:read")), db: Session = Depends(get_db)
 ):
     return get_project_or_404(db, project_id, user)
 
@@ -113,7 +112,7 @@ def update_project(
 
 @router.get("/projects/{project_id}/versions", response_model=list[ProjectVersionResponse])
 def list_versions(
-    project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: str, user: User = Depends(require_permission("project:read")), db: Session = Depends(get_db)
 ):
     project = get_project_or_404(db, project_id, user)
     return sorted(project.versions, key=lambda v: v.version_number, reverse=True)

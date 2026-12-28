@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import (
     find_by_client_token,
-    get_current_user,
     get_project_or_404,
     get_scoped_or_404,
     require_permission,
@@ -40,7 +39,7 @@ def _with_signature(log: DailyLog) -> DailyLogResponse:
 
 @router.get("/projects/{project_id}/daily-logs", response_model=List[DailyLogResponse])
 def list_project_daily_logs(
-    project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: str, user: User = Depends(require_permission("field:read")), db: Session = Depends(get_db)
 ):
     get_project_or_404(db, project_id, user)
     registros = (

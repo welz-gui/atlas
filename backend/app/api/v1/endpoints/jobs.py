@@ -13,7 +13,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
-    get_current_user,
     get_project_or_404,
     get_scoped_or_404,
     require_permission,
@@ -165,7 +164,7 @@ def list_jobs(
     project_id: Optional[str] = None,
     job_status: Optional[str] = None,
     limit: int = Query(50, ge=1),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("project:read")),
     db: Session = Depends(get_db),
 ):
     query = tenant_query(db, JobRecord, user)
@@ -185,7 +184,7 @@ def list_jobs(
 @router.get("/jobs/{job_id}", response_model=JobRecordResponse)
 def get_job(
     job_id: str,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("project:read")),
     db: Session = Depends(get_db),
 ):
     return get_scoped_or_404(db, JobRecord, job_id, user, "Trabalho")

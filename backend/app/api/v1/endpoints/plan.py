@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import (
     find_by_client_token,
-    get_current_user,
     get_project_or_404,
     get_scoped_or_404,
     require_permission,
@@ -31,7 +30,7 @@ router = APIRouter()
 
 @router.get("/projects/{project_id}/eap", response_model=List[EAPItemResponse])
 def list_project_eap(
-    project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: str, user: User = Depends(require_permission("field:read")), db: Session = Depends(get_db)
 ):
     get_project_or_404(db, project_id, user)
     return (
@@ -82,7 +81,7 @@ def create_eap_item(
 
 @router.get("/projects/{project_id}/tasks", response_model=List[TaskItemResponse])
 def list_project_tasks(
-    project_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    project_id: str, user: User = Depends(require_permission("field:read")), db: Session = Depends(get_db)
 ):
     get_project_or_404(db, project_id, user)
     return (

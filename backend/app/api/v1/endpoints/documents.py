@@ -26,7 +26,6 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
-    get_current_user,
     get_project_or_404,
     get_scoped_or_404,
     require_permission,
@@ -213,7 +212,7 @@ def upload_document(
 def list_project_documents(
     project_id: str,
     include_obsolete: bool = True,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("document:read")),
     db: Session = Depends(get_db),
 ):
     get_project_or_404(db, project_id, user)
@@ -318,7 +317,7 @@ def purge_expired(
 @router.get("/documents/{document_id}/qrcode")
 def document_qrcode(
     document_id: str,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_permission("document:read")),
     db: Session = Depends(get_db),
 ):
     """QR Code de verificação do documento (§8.3).
