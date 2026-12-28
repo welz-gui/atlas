@@ -579,6 +579,19 @@ export function logout(): void {
   setToken(null);
 }
 
+/** As outras sessões caem; esta segue com o token novo. */
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const token = await request<TokenResponse>("/auth/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  setToken(token.access_token);
+}
+
 // --- Segundo fator -----------------------------------------------------------
 
 export interface MfaStatus {

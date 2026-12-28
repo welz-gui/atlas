@@ -3,12 +3,20 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, activateMfa, disableMfa, enrollMfa, fetchMfaStatus } from "@/lib/api";
+import {
+  ApiError,
+  activateMfa,
+  changePassword,
+  disableMfa,
+  enrollMfa,
+  fetchMfaStatus,
+} from "@/lib/api";
 import AccountPage from "./page";
 
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
   activateMfa: vi.fn(),
+  changePassword: vi.fn(),
   disableMfa: vi.fn(),
   enrollMfa: vi.fn(),
   fetchMfaStatus: vi.fn(),
@@ -72,5 +80,40 @@ describe("AccountPage — segundo fator", () => {
 
     expect(disableMfa).toHaveBeenCalledWith("123456");
     expect(await screen.findByText("Segundo fator inativo")).toBeInTheDocument();
+  });
+});
+
+describe("AccountPage — senha", () => {
+  async function preencher(nova: string, repetida: string) {
+    vi.resetAllMocks();
+    vi.mocked(fetchMfaStatus).mockResolvedValue(INATIVO);
+    const user = userEvent.setup();
+    render(<AccountPage />);
+    await user.type(screen.getByLabelText("Senha atual"), "senha-de-agora");
+    await user.type(screen.getByLabelText(/^nova senha/i), nova);
+    await user.type(screen.getByLabelText(/repita/i), repetida);
+    return () => user.click(screen.getByRole("button", { name: /trocar senha/i }));
+  }
+
+  it("erro de digitação na senha nova não chega ao servidor", async () => {
+    const enviar = await preencher("senha-nova-123", "senha-nova-124");
+    await enviar();
+    expect(await screen.findByRole("alert")).toHaveTextContent("não são iguais");
+    expect(changePassword).not.toHaveBeenCalled();
+  });
+
+  it("troca, avisa e limpa os campos", async () => {
+    const enviar = await preencher("senha-nova-123", "senha-nova-123");
+    await enviar();
+    expect(changePassword).toHaveBeenCalledWith("senha-de-agora", "senha-nova-123");
+    expect(await screen.findByRole("status")).toHaveTextContent("Senha trocada");
+    expect(screen.getByLabelText("Senha atual")).toHaveValue("");
+  });
+
+  it("mostra a recusa do servidor", async () => {
+    const enviar = await preencher("senha-nova-123", "senha-nova-123");
+    vi.mocked(changePassword).mockRejectedValue(new ApiError("400", 400, "Senha atual incorreta."));
+    await enviar();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Senha atual incorreta.");
   });
 });

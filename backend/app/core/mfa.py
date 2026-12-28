@@ -26,10 +26,12 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
+from datetime import datetime, timezone
 from typing import List, Optional
 
 import pyotp
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from pyotp.utils import strings_equal
 
 from app.core.config import settings
 from app.core.security import hash_password, verify_password
@@ -106,11 +108,27 @@ def provisioning_uri(secret: str, email: str) -> str:
     return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=ISSUER)
 
 
-def verify_code(secret: str, code: str) -> bool:
-    """Confere um código TOTP, com tolerância de uma janela para cada lado."""
+def matching_step(secret: str, code: str, after: Optional[int] = None) -> Optional[int]:
+    """Janela de 30 s a que o código pertence, com tolerância de uma para cada lado.
+
+    `after` é a janela do último código aceito: só vale o que vier depois dela.
+    Sem isso, um código visto por cima do ombro serviria por mais de um minuto.
+    """
     if not code or not code.strip().isdigit():
-        return False
-    return pyotp.TOTP(secret).verify(code.strip(), valid_window=VALID_WINDOW)
+        return None
+    totp = pyotp.TOTP(secret)
+    current = totp.timecode(datetime.now(timezone.utc))
+    for step in range(current - VALID_WINDOW, current + VALID_WINDOW + 1):
+        if (after is None or step > after) and strings_equal(
+            code.strip(), totp.generate_otp(step)
+        ):
+            return step
+    return None
+
+
+def verify_code(secret: str, code: str) -> bool:
+    """Confere o código do cadastro, que ainda não autentica ninguém."""
+    return matching_step(secret, code) is not None
 
 
 def generate_recovery_codes(quantity: int = RECOVERY_CODE_COUNT) -> List[str]:

@@ -343,6 +343,7 @@ ROTAS_DO_CLIENTE = {
     "/api/v1/portal/projects/{project_id}",
     "/api/v1/auth/me",
     "/api/v1/auth/organization",
+    "/api/v1/auth/password",
     "/api/v1/auth/mfa/enroll",
     "/api/v1/auth/mfa/activate",
     "/api/v1/auth/mfa/status",

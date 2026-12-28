@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Segurança da conta: segundo fator (§8.1, D2).
+ * Segurança da conta: segundo fator e senha (§8.1, D2).
  *
  * O segredo e os códigos de recuperação só existem no estado desta tela: nada
  * vai para o cache de consultas nem para o armazenamento do aparelho.
@@ -14,6 +14,7 @@ import {
   MfaEnrollment,
   MfaStatus,
   activateMfa,
+  changePassword,
   disableMfa,
   enrollMfa,
   fetchMfaStatus,
@@ -91,7 +92,7 @@ export default function AccountPage() {
       <div className="border-b border-slate-800 pb-6">
         <h1 className="text-2xl font-bold text-white">Segurança da conta</h1>
         <p className="text-xs text-slate-400 mt-1">
-          Segundo fator: além da senha, um código gerado no seu celular.
+          O segundo fator pede, além da senha, um código gerado no seu celular.
         </p>
       </div>
 
@@ -185,6 +186,88 @@ export default function AccountPage() {
           )}
         </section>
       )}
+
+      <PasswordForm />
     </div>
+  );
+}
+
+const PASSWORD_FIELDS = [
+  { key: "current", label: "Senha atual", autoComplete: "current-password", minLength: 1 },
+  {
+    key: "next",
+    label: "Nova senha (mínimo de 10 caracteres)",
+    autoComplete: "new-password",
+    minLength: 10,
+  },
+  { key: "repeat", label: "Repita a nova senha", autoComplete: "new-password", minLength: 10 },
+] as const;
+
+const EMPTY = { current: "", next: "", repeat: "" };
+
+function PasswordForm() {
+  const [form, setForm] = useState(EMPTY);
+  const [error, setError] = useState<string | null>(null);
+  const [isDone, setIsDone] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setIsDone(false);
+    if (form.next !== form.repeat) {
+      setError("As duas senhas novas não são iguais.");
+      return;
+    }
+    setIsBusy(true);
+    setError(null);
+    try {
+      await changePassword(form.current, form.next);
+      setForm(EMPTY);
+      setIsDone(true);
+    } catch (err) {
+      setError((err instanceof ApiError && err.detail) || (err as Error).message);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="glass-panel rounded-2xl p-6 space-y-4">
+      <div>
+        <h2 className="text-sm font-bold text-white">Trocar a senha</h2>
+        <p className="text-xs text-slate-400 mt-1">
+          As sessões abertas em outros aparelhos são encerradas.
+        </p>
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-red-300">
+          {error}
+        </p>
+      )}
+      {isDone && (
+        <p role="status" className="text-xs text-emerald-300">
+          Senha trocada. As outras sessões foram encerradas.
+        </p>
+      )}
+      {PASSWORD_FIELDS.map((field) => (
+        <label key={field.key} className="block max-w-sm">
+          <span className="text-[11px] font-semibold text-slate-400 block mb-1.5">
+            {field.label}
+          </span>
+          <input
+            type="password"
+            value={form[field.key]}
+            onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
+            required
+            minLength={field.minLength}
+            autoComplete={field.autoComplete}
+            className="w-full px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-sm text-white focus:border-cyan-500 outline-none"
+          />
+        </label>
+      ))}
+      <button type="submit" disabled={isBusy} className={PRIMARY}>
+        {isBusy ? "Salvando..." : "Trocar senha"}
+      </button>
+    </form>
   );
 }

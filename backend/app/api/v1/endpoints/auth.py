@@ -1,6 +1,6 @@
 """Autenticação, cadastro inicial e gestão de usuários (§8.1)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List
 
 import qrcode
@@ -19,6 +19,7 @@ from app.core.security import (
     hash_password,
     role_has_permission,
     verify_password,
+    waste_password_check,
 )
 from app.models.domain import (
     MFARecoveryCode,
@@ -37,6 +38,7 @@ from app.schemas.domain import (
     MFAStatusResponse,
     LoginRequest,
     OrganizationResponse,
+    PasswordChange,
     SignupRequest,
     Token,
     UserCreate,
@@ -45,10 +47,53 @@ from app.schemas.domain import (
 
 router = APIRouter()
 
+#: Senhas ou códigos errados seguidos antes de a conta esperar, e quanto espera.
+MAX_FAILED_LOGINS = 5
+LOCK_MINUTES = 5
+
+
+def _is_locked(user: User) -> bool:
+    return user.locked_until is not None and user.locked_until > datetime.utcnow()
+
+
+def _register_failure(db: Session, user: User) -> None:
+    """Conta o erro. Do quinto em diante, cada um custa nova espera.
+
+    Só o acerto zera a conta: vencida a espera, quem continua errando volta a
+    esperar já no primeiro erro, em vez de ganhar mais cinco tentativas.
+    """
+    user.failed_logins += 1
+    if user.failed_logins >= MAX_FAILED_LOGINS:
+        user.locked_until = datetime.utcnow() + timedelta(minutes=LOCK_MINUTES)
+    db.commit()
+
+
+def _clear_failures(user: User) -> None:
+    user.failed_logins = 0
+    user.locked_until = None
+
+
+def _hold_for_proof(db: Session, user: User) -> None:
+    """Trava a linha de quem, já dentro, vai provar que é quem diz ser.
+
+    Uma sessão roubada não pode servir para testar senha ou código à vontade.
+    """
+    db.refresh(user, with_for_update=True)
+    if _is_locked(user):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Muitas tentativas erradas. Tente de novo em {LOCK_MINUTES} minutos.",
+        )
+
 
 def _issue_token(user: User) -> Token:
     return Token(
-        access_token=create_access_token(user.id, user.organization_id, user.role),
+        access_token=create_access_token(
+            user.id,
+            user.organization_id,
+            user.role,
+            session_version=user.session_version,
+        ),
         expires_in_minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES,
     )
 
@@ -85,14 +130,28 @@ def signup(payload: SignupRequest, db: Session = Depends(get_db)):
 
 @router.post("/auth/login", response_model=Token)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    # A linha fica travada até a resposta: tentativas simultâneas passariam todas
+    # pelo limite antes de a primeira ser contada.
+    user = (
+        db.query(User).filter(User.email == payload.email.lower()).with_for_update().first()
+    )
 
-    # Mesma resposta para e-mail inexistente e senha errada: distinguir os dois
-    # entrega ao atacante a lista de e-mails cadastrados.
-    if not user or not verify_password(payload.password, user.password_hash):
+    # Mesma resposta para e-mail inexistente, senha errada e conta bloqueada:
+    # distingui-los entrega ao atacante a lista de e-mails cadastrados.
+    if user and not _is_locked(user):
+        accepted = verify_password(payload.password, user.password_hash)
+        if not accepted:
+            _register_failure(db, user)
+    else:
+        waste_password_check()
+        accepted = False
+    if not accepted:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="E-mail ou senha inválidos.",
+            detail=(
+                f"E-mail ou senha inválidos. Depois de {MAX_FAILED_LOGINS} erros seguidos, "
+                f"a conta só aceita nova tentativa após {LOCK_MINUTES} minutos."
+            ),
         )
     if not user.is_active:
         raise HTTPException(
@@ -110,13 +169,41 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
                 headers={"X-Atlas-MFA-Required": "true"},
             )
         if not consume_second_factor(db, user, payload.mfa_code):
+            _register_failure(db, user)
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Código do segundo fator inválido ou já utilizado.",
                 headers={"X-Atlas-MFA-Required": "true"},
             )
 
+    _clear_failures(user)
     user.last_login_at = datetime.utcnow()
+    db.commit()
+    db.refresh(user)
+    return _issue_token(user)
+
+
+@router.post("/auth/password", response_model=Token)
+def change_password(
+    payload: PasswordChange,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Troca a própria senha e encerra as outras sessões.
+
+    Devolve um token novo, porque o que fez este pedido também deixa de valer.
+    """
+    _hold_for_proof(db, user)
+    if not verify_password(payload.current_password, user.password_hash):
+        _register_failure(db, user)
+        # 400, e não 401: a sessão é válida, e 401 faria a tela encerrá-la.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Senha atual incorreta."
+        )
+
+    user.password_hash = hash_password(payload.new_password)
+    user.session_version += 1
+    _clear_failures(user)
     db.commit()
     db.refresh(user)
     return _issue_token(user)
@@ -254,9 +341,14 @@ def consume_second_factor(db: Session, user: User, code: str) -> bool:
     gasta nada. Só depois procura entre os códigos de recuperação, e o que
     casar é marcado como usado na mesma transação — código de recuperação
     reutilizável é uma senha permanente com nome bonito.
+
+    Quem chama travou a linha do usuário e faz o `commit`: soltá-la aqui
+    deixaria dois pedidos simultâneos usarem o mesmo código.
     """
     secret = mfa.decrypt_secret(user.mfa_secret) if user.mfa_secret else None
-    if secret and mfa.verify_code(secret, code):
+    step = mfa.matching_step(secret, code, after=user.mfa_last_step) if secret else None
+    if step is not None:
+        user.mfa_last_step = step
         # Migra o segredo para a chave atual quando ele ainda estava na
         # anterior. É assim que a janela de rotação se fecha sozinha: cada
         # pessoa que entra leva o próprio segredo adiante, e `SECRET_KEY_PREVIOUS`
@@ -264,7 +356,6 @@ def consume_second_factor(db: Session, user: User, code: str) -> bool:
         recifrado = mfa.rotate_secret(user.mfa_secret)
         if recifrado and recifrado != user.mfa_secret:
             user.mfa_secret = recifrado
-            db.commit()
         return True
 
     for recovery in user.recovery_codes:
@@ -272,7 +363,6 @@ def consume_second_factor(db: Session, user: User, code: str) -> bool:
             code, recovery.code_hash
         ):
             recovery.used_at = datetime.utcnow()
-            db.commit()
             return True
     return False
 
@@ -386,11 +476,16 @@ def disable_mfa(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Segundo fator não está ativo.",
         )
+    _hold_for_proof(db, user)
     if not consume_second_factor(db, user, payload.code):
+        _register_failure(db, user)
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Código inválido."
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Código inválido ou já utilizado. Espere o próximo e tente de novo.",
         )
 
+    _clear_failures(user)
+    user.mfa_last_step = None
     user.mfa_secret = None
     user.mfa_activated_at = None
     db.execute(delete(MFARecoveryCode).where(MFARecoveryCode.user_id == user.id))

@@ -274,6 +274,7 @@ restritos à organização do usuário.
 | `PUT` | `/api/v1/users/{id}/projects` | Define as obras que um `client` vê; sem vínculo, nenhuma |
 | `POST` | `/api/v1/daily-logs/{id}/sign` | Assina o diário: quem, quando e hash do conteúdo |
 | `GET` | `/api/v1/metrics` | Métricas do §11 e o veredicto do Portão 0 → 1 |
+| `POST` | `/api/v1/auth/password` | Troca a própria senha e encerra as outras sessões |
 | `POST` | `/api/v1/auth/mfa/enroll` | Inicia o cadastro do segundo fator |
 | `POST` | `/api/v1/auth/mfa/activate` | Confirma e entrega os códigos de recuperação |
 | `POST` | `/api/v1/projects/{id}/anonymize` | Elimina dado pessoal preservando a trilha |
@@ -307,6 +308,9 @@ Documentação interativa em `/docs`.
   `users` fica **fora** da política de propósito: login procura por e-mail, e é
   dali que a organização vem; o cadastro verifica e-mail duplicado em qualquer
   organização. As duas consultas precedem o tenant por natureza.
+- **Limite de tentativas**: cinco senhas ou códigos errados seguidos fazem a
+  conta esperar cinco minutos, sem revelar se o e-mail existe. Cada código do
+  aplicativo vale uma vez;
 - **Segundo fator por TOTP** para quem publica regra ou gere a organização. A
   exigência recai sobre a **ação** (`catalog:validate`, `org:manage`), não sobre
   o login — exigir na entrada trancaria para fora quem ainda não cadastrou. O

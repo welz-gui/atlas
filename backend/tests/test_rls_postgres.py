@@ -386,3 +386,30 @@ def test_versoes_simultaneas_nao_viram_erro_interno(api_restrita):
 
     assert 201 in codigos
     assert set(codigos) <= {201, 409}
+
+
+def test_tentativas_simultaneas_nao_passam_do_limite(api_restrita):
+    """Sem travar a linha, uma rajada leria a contagem antes de alguém gravá-la.
+
+    Mora aqui porque o SQLite ignora `FOR UPDATE`.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.models.domain import User
+
+    client, factory = api_restrita
+    dono = _cadastrar(client, "Construtora H")
+    email = client.get("/api/v1/auth/me", headers=dono).json()["email"]
+    corpo = {"email": email, "password": "senha-errada"}
+
+    with ThreadPoolExecutor(12) as pool:
+        codigos = list(
+            pool.map(
+                lambda _: client.post("/api/v1/auth/login", json=corpo).status_code, range(12)
+            )
+        )
+
+    assert set(codigos) == {401}
+    with factory() as session:
+        # Cinco contadas; as outras sete encontraram a conta já bloqueada.
+        assert session.query(User).filter(User.email == email).one().failed_logins == 5
