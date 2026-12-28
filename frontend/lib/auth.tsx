@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ApiError,
   CurrentUser,
@@ -75,6 +76,21 @@ function homeFor(role: UserRole): string {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
+
+  // Aparelho de canteiro passa de mão em mão: o que uma sessão carregou não
+  // pode aparecer na seguinte, que pode ser de outra organização. A fila de
+  // envios pendentes fica de fora de propósito — apagá-la perderia trabalho.
+  const forgetSessionData = useCallback(() => {
+    queryClient.clear();
+    if (typeof caches === "undefined") return;
+    void caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key.endsWith("-data")).map((key) => caches.delete(key)))
+      )
+      .catch(() => undefined);
+  }, [queryClient]);
 
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -107,11 +123,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Token expirado em qualquer requisição derruba a sessão em toda a aplicação.
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      forgetSessionData();
       setUser(null);
       router.replace("/login");
     });
     return () => setUnauthorizedHandler(null);
-  }, [router]);
+  }, [router, forgetSessionData]);
 
   // Guarda de rota: sem sessão, só as rotas públicas respondem.
   useEffect(() => {
@@ -126,18 +143,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signIn = useCallback(
     async (email: string, password: string, mfaCode?: string) => {
       const signed = await apiLogin(email, password, mfaCode);
+      forgetSessionData();
       setUser(signed);
       setError(null);
       router.replace(homeFor(signed.role));
     },
-    [router]
+    [router, forgetSessionData]
   );
 
   const signOut = useCallback(() => {
     apiLogout();
+    forgetSessionData();
     setUser(null);
     router.replace("/login");
-  }, [router]);
+  }, [router, forgetSessionData]);
 
   const can = useCallback(
     (permission: string) => {
