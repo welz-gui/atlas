@@ -232,6 +232,16 @@ class User(Base):
     mfa_activated_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime, nullable=True
     )
+    #: Janela de 30 s do último código aceito: ele e os anteriores não valem mais.
+    mfa_last_step: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    # -- Proteção do acesso (§8.1, §12) ------------------------------------
+    #: Senhas e códigos errados desde o último acerto.
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    #: Vai no token. Aumentá-la encerra toda sessão emitida antes.
+    session_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 

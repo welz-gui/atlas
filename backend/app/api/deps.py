@@ -64,6 +64,11 @@ def get_current_user(
     if payload.get("org") != user.organization_id:
         raise CREDENTIALS_ERROR
 
+    # Trocar a senha encerra as sessões abertas antes. Token emitido antes de
+    # existir a versão conta como zero, que é o valor inicial de todo usuário.
+    if payload.get("ver", 0) != user.session_version:
+        raise CREDENTIALS_ERROR
+
     return user
 
 

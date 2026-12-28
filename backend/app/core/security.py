@@ -30,8 +30,21 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
+def waste_password_check() -> None:
+    """Gasta o tempo de conferir uma senha, sem haver uma a conferir.
+
+    Sem isto, a resposta rápida denunciaria o e-mail que não existe e a conta
+    que está bloqueada.
+    """
+    pwd_context.dummy_verify()
+
+
 def create_access_token(
-    subject: str, organization_id: str, role: str, expires_minutes: Optional[int] = None
+    subject: str,
+    organization_id: str,
+    role: str,
+    expires_minutes: Optional[int] = None,
+    session_version: int = 0,
 ) -> str:
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=expires_minutes or settings.ACCESS_TOKEN_EXPIRE_MINUTES
@@ -40,6 +53,7 @@ def create_access_token(
         "sub": subject,
         "org": organization_id,
         "role": role,
+        "ver": session_version,
         "exp": expire,
         "iat": datetime.now(timezone.utc),
     }

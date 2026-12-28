@@ -853,6 +853,11 @@ class MFAStatusResponse(BaseModel):
     recovery_codes_remaining: Optional[int] = None
 
 
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=10, description="Mínimo de 10 caracteres.")
+
+
 class MFADisableRequest(BaseModel):
     #: Código do aplicativo ou de recuperação — provar posse antes de remover.
     code: str = Field(min_length=6, max_length=12)
