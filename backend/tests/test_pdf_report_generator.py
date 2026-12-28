@@ -129,3 +129,42 @@ def test_parametro_ausente_e_dito_no_laudo_e_nao_vira_zero():
     pdf = RegulatoryReportGenerator.generate_pdf(projeto, _validacoes(), _run(False))
 
     assert "não informado" in _texto_do_pdf(pdf)
+
+# =============================================================================
+# Texto de cadastro sai como foi escrito — nunca como formatação
+# =============================================================================
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Casa <b>X",
+        "Lote </para> 2",
+        "<img src='nao-existe.png'/>",
+        "<font color='red'>CONFORME</font>",
+        "Silva &amp; Filhos & Cia",
+        "Recuo<4m",
+    ],
+)
+def test_texto_de_cadastro_sai_literal_em_todos_os_campos(texto):
+    """O reportlab lê marcação: sem escape, o nome derruba o laudo ou abre arquivo."""
+    projeto = {**_projeto(), "name": texto, "city_name": texto, "state": texto, "zone": texto}
+    item = {
+        **_validacoes()[1],
+        "rule_title": texto,
+        "expected_value": texto,
+        "actual_value": texto,
+        "details": texto,
+        "evidence_required": texto,
+        "source_citation": texto,
+    }
+    run = {**_run(False), "catalog_version": texto, "engine_version": texto}
+
+    pdf = RegulatoryReportGenerator.generate_pdf(projeto, [item], run)
+
+    # A quebra de linha dentro da célula não faz parte do texto.
+    corrido = "".join(_texto_do_pdf(pdf).split())
+    # Cabeçalho (município, estado, zona) 3 + dados do projeto (nome, município,
+    # zona) 3 + tabela de regras 4 + não verificáveis 3 + proveniência 2.
+    assert corrido.count("".join(texto.split())) == 15
+    assert PdfReader(io.BytesIO(pdf)).metadata.title.endswith(texto)
