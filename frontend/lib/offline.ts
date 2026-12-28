@@ -20,9 +20,12 @@
  * 3. **O reenvio é idempotente pela chave do cliente.** Cada item carrega um
  *    `client_token`; um reenvio depois de resposta perdida não cria diário
  *    duplicado.
+ *
+ * 4. **Cada registro tem dono.** O aparelho passa de mão em mão: só quem
+ *    escreveu vê e envia o que deixou, para não sair em nome de outro.
  */
 
-import { ApiError, createDailyLog, createProjectTask } from "@/lib/api";
+import { ApiError, createDailyLog, createProjectTask, currentUserId } from "@/lib/api";
 
 const DB_NAME = "atlas-offline";
 const DB_VERSION = 1;
@@ -34,6 +37,8 @@ export type OutboxStatus = "pendente" | "enviando" | "falhou";
 
 export interface OutboxItem {
   id: string;
+  /** Quem escreveu. */
+  userId: string;
   kind: OutboxKind;
   projectId: string;
   projectName?: string;
@@ -119,7 +124,7 @@ export function subscribeToOutbox(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export async function listOutbox(): Promise<OutboxItem[]> {
+async function listAll(): Promise<OutboxItem[]> {
   try {
     const items = await withStore<OutboxItem[]>("readonly", (store) => store.getAll());
     return items.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -130,14 +135,29 @@ export async function listOutbox(): Promise<OutboxItem[]> {
   }
 }
 
+/** O que a pessoa conectada escreveu e ainda não foi enviado. */
+export async function listOutbox(userId = currentUserId()): Promise<OutboxItem[]> {
+  return (await listAll()).filter((item) => item.userId === userId);
+}
+
+/** Quantos registros de outras pessoas esperam neste aparelho. */
+export async function countFromOthers(): Promise<number> {
+  const userId = currentUserId();
+  return (await listAll()).filter((item) => item.userId !== userId).length;
+}
+
 export async function enqueue(
   kind: OutboxKind,
   projectId: string,
   payload: Record<string, unknown>,
   projectName?: string
 ): Promise<OutboxItem> {
+  const userId = currentUserId();
+  if (!userId) throw new Error("Entre de novo para guardar o registro.");
+
   const item: OutboxItem = {
     id: newId(),
+    userId,
     kind,
     projectId,
     projectName,
@@ -170,7 +190,7 @@ export interface FlushReport {
 }
 
 /**
- * Tenta enviar tudo o que está pendente.
+ * Tenta enviar tudo o que a pessoa conectada deixou pendente.
  *
  * Um item que falha por rede continua na fila. Um item recusado pelo servidor
  * — 4xx que não seja 401 — para de ser retentado e fica marcado com o motivo:
@@ -178,7 +198,8 @@ export interface FlushReport {
  * nunca esvazia e um técnico que nunca entende por quê.
  */
 export async function flushOutbox(): Promise<FlushReport> {
-  const items = await listOutbox();
+  const userId = currentUserId();
+  const items = await listOutbox(userId);
   let sent = 0;
   let failed = 0;
 
@@ -189,6 +210,13 @@ export async function flushOutbox(): Promise<FlushReport> {
     }
 
     await update({ ...item, status: "enviando" });
+
+    // A sessão pode ter mudado durante o envio. A conferência fica colada à
+    // chamada, que lê o mesmo token sem esperar por nada no caminho.
+    if (currentUserId() !== userId) {
+      await update(item);
+      break;
+    }
 
     try {
       if (item.kind === "daily_log") {
@@ -220,7 +248,7 @@ export async function flushOutbox(): Promise<FlushReport> {
     }
   }
 
-  const remaining = (await listOutbox()).length;
+  const remaining = (await listOutbox(userId)).length;
   return { sent, failed, remaining };
 }
 

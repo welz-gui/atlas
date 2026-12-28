@@ -9,6 +9,7 @@ import * as offlineLib from "@/lib/offline";
 vi.mock("@/lib/offline", () => ({
   isOnline: vi.fn(),
   listOutbox: vi.fn(),
+  countFromOthers: vi.fn(),
   subscribeToOutbox: vi.fn(),
   startOutboxSync: vi.fn(),
   flushOutbox: vi.fn(),
@@ -23,6 +24,7 @@ describe("OfflineBar", () => {
     vi.mocked(offlineLib.subscribeToOutbox).mockReturnValue(vi.fn());
     vi.mocked(offlineLib.startOutboxSync).mockReturnValue(vi.fn());
     vi.mocked(offlineLib.listOutbox).mockResolvedValue([]);
+    vi.mocked(offlineLib.countFromOthers).mockResolvedValue(0);
     vi.mocked(offlineLib.isOnline).mockReturnValue(true);
     vi.mocked(offlineLib.flushOutbox).mockResolvedValue({ sent: 1, failed: 0, remaining: 0 });
   });
@@ -60,6 +62,17 @@ describe("OfflineBar", () => {
     });
 
     expect(screen.getByText(/2 registro\(s\) ainda no aparelho/i)).toBeInTheDocument();
+  });
+
+  it("avisa do que outra pessoa deixou, sem oferecer envio", async () => {
+    vi.mocked(offlineLib.countFromOthers).mockResolvedValue(3);
+
+    await act(async () => {
+      render(<OfflineBar />);
+    });
+
+    expect(screen.getByText(/3 registro\(s\) de outra pessoa/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("toggles the outbox items list when 'ver' / 'ocultar' button is clicked", async () => {

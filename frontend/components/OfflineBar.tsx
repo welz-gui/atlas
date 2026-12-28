@@ -17,6 +17,7 @@ import { CloudOff, Loader2, RefreshCw, Send, WifiOff } from "lucide-react";
 import {
   OutboxItem,
   QUEUEABLE,
+  countFromOthers,
   flushOutbox,
   isOnline,
   listOutbox,
@@ -27,11 +28,13 @@ import {
 export default function OfflineBar() {
   const [online, setOnline] = useState(true);
   const [items, setItems] = useState<OutboxItem[]>([]);
+  const [fromOthers, setFromOthers] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const reload = useCallback(() => {
     void listOutbox().then(setItems);
+    void countFromOthers().then(setFromOthers);
   }, []);
 
   useEffect(() => {
@@ -81,7 +84,7 @@ export default function OfflineBar() {
   const pendentes = items.filter((i) => i.status !== "falhou");
   const falhados = items.filter((i) => i.status === "falhou");
 
-  if (online && items.length === 0) return null;
+  if (online && items.length === 0 && fromOthers === 0) return null;
 
   return (
     <div className="sticky top-0 z-40">
@@ -98,11 +101,13 @@ export default function OfflineBar() {
           ) : (
             <WifiOff className="w-4 h-4 shrink-0" />
           )}
-          <span className="truncate">
+          <span>
             {!online && "Sem conexão. "}
             {items.length > 0
               ? `${items.length} registro(s) ainda no aparelho, não enviados.`
-              : "Análise, laudo e assistente exigem conexão."}
+              : !online && "Análise, laudo e assistente exigem conexão."}
+            {fromOthers > 0 &&
+              ` ${fromOthers} registro(s) de outra pessoa neste aparelho: só quem escreveu pode enviar.`}
           </span>
         </div>
 

@@ -224,7 +224,8 @@ sem rede — para o que pode operar sem rede:
 
 - **funciona offline:** diário de obra e tarefas. Vão para uma fila em
   IndexedDB e são reenviados quando a conexão volta. O item aparece como
-  *pendente*, com a hora em que foi escrito, **nunca** como salvo;
+  *pendente*, com a hora em que foi escrito, **nunca** como salvo. Em aparelho
+  dividido, só quem escreveu vê e envia o que deixou;
 - **não funciona offline:** análise, laudo, catálogo e assistente. O service
   worker tem lista explícita de rotas que jamais respondem do cache. Um
   veredicto calculado sobre catálogo desatualizado é pior que a ausência de
