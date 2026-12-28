@@ -168,6 +168,10 @@ CREATE ROLE atlas_owner LOGIN PASSWORD '...';
 CREATE ROLE atlas_app LOGIN PASSWORD '...';
 GRANT USAGE ON SCHEMA public TO atlas_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO atlas_app;
+
+-- `ALL TABLES` só alcança as que já existem; isto cobre as das próximas migrations
+ALTER DEFAULT PRIVILEGES FOR ROLE atlas_owner IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO atlas_app;
 ```
 
 `DATABASE_URL` da API e do worker aponta para `atlas_app`. Migrations e
@@ -218,6 +222,22 @@ Três decisões ficam explícitas na composição:
 
 O passo 1 não é cerimônia: migração que falha no meio deixa o esquema em estado
 intermediário, e o backup é o caminho de volta.
+
+### Clientes e obras
+
+O papel `client` só vê no portal as obras a que foi vinculado. Numa instalação
+que já existia, **os clientes não veem nenhuma até alguém vinculá-los**, e o
+`GRANT` acima precisa ser repetido para a tabela nova, `project_clients`.
+
+Um `owner` ou `admin`, com segundo fator ativo, define a lista completa:
+
+```http
+PUT /api/v1/users/{id}/projects
+{"project_ids": ["..."]}
+```
+
+Os ids vêm de `GET /api/v1/users` e `GET /api/v1/projects`. Obra que não vier na
+lista deixa de aparecer para aquele cliente.
 
 ---
 

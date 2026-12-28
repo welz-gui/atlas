@@ -40,6 +40,12 @@ class UserResponse(UserBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class ClientProjects(BaseModel):
+    """Empreendimentos que um cliente acompanha no portal."""
+
+    project_ids: List[str]
+
+
 class OrganizationBase(BaseModel):
     name: str
     document_number: Optional[str] = None

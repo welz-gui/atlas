@@ -22,22 +22,24 @@ que já foi aprovado e o andamento físico.
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Query, Session, selectinload
 from datetime import datetime
 
-from app.api.deps import get_current_user, get_project_or_404, tenant_query
+from app.api.deps import get_current_user, tenant_query
 from app.core.database import get_db
 from app.models.domain import (
     Document,
     DocumentState,
     EAPItem,
     Project,
+    ProjectClient,
     ProtocolProcess,
     RequirementStatus,
     TaskItem,
     User,
+    UserRole,
 )
 from app.services.regulatory_engine import RegulatoryEngine
 
@@ -256,15 +258,23 @@ def _build(db: Session, project: Project, user: User) -> PortalProject:
 # Rotas
 # =============================================================================
 
+def _visible_projects(db: Session, user: User) -> Query:
+    """O cliente vê as obras a que foi vinculado; a equipe, as da organização."""
+    query = tenant_query(db, Project, user)
+    if user.role == UserRole.CLIENT:
+        query = query.join(ProjectClient, ProjectClient.project_id == Project.id).filter(
+            ProjectClient.user_id == user.id
+        )
+    return query
+
+
 @router.get("/portal/projects", response_model=List[PortalProject])
 def portal_projects(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Empreendimentos da organização, na visão de acompanhamento."""
-    projects = (
-        tenant_query(db, Project, user).order_by(Project.created_at.desc()).all()
-    )
+    """Empreendimentos que o usuário acompanha."""
+    projects = _visible_projects(db, user).order_by(Project.created_at.desc()).all()
     return [_build(db, project, user) for project in projects]
 
 
@@ -274,5 +284,7 @@ def portal_project(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    project = get_project_or_404(db, project_id, user)
+    project = _visible_projects(db, user).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Empreendimento não encontrado.")
     return _build(db, project, user)

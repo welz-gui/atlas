@@ -12,6 +12,7 @@ import pytest
 
 from app.models.domain import (
     EAPItem,
+    ProjectClient,
     RegulatoryRule,
     UserRole,
 )
@@ -25,8 +26,31 @@ def client_user(db_session, org):
 
 
 @pytest.fixture
-def client_headers(client, client_user):
+def client_headers(client, client_user, db_session, project):
+    """Cliente já vinculado ao empreendimento de teste."""
+    db_session.add(
+        ProjectClient(
+            user_id=client_user.id,
+            project_id=project["id"],
+            organization_id=client_user.organization_id,
+        )
+    )
+    db_session.commit()
     return auth_headers(client, client_user.email)
+
+
+@pytest.fixture
+def admin_headers(client, db_session, org):
+    admin = make_user(db_session, org, UserRole.ADMIN, "admin-portal@atlas-qa.com")
+    return auth_headers(client, admin.email)
+
+
+def _vincula(client, headers, user, *project_ids):
+    return client.put(
+        f"/api/v1/users/{user.id}/projects",
+        headers=headers,
+        json={"project_ids": list(project_ids)},
+    )
 
 
 def _portal(client, headers, project_id):
@@ -242,15 +266,60 @@ def test_portal_traz_a_ressalva(client, client_headers, project):
 
 
 def test_portal_lista_do_empreendimento_mais_novo_para_o_mais_antigo(
-    client, client_headers, engineer_headers, project
+    client, client_user, client_headers, admin_headers, engineer_headers, project
 ):
     outro = client.post(
         "/api/v1/projects", headers=engineer_headers, json={"name": "Outro Empreendimento"}
     ).json()
+    _vincula(client, admin_headers, client_user, project["id"], outro["id"])
 
     projetos = client.get("/api/v1/portal/projects", headers=client_headers).json()
 
     assert [p["id"] for p in projetos] == [outro["id"], project["id"]]
+
+
+def test_cliente_so_ve_a_obra_a_que_foi_vinculado(
+    client, client_user, client_headers, admin_headers, engineer_headers, project
+):
+    """Dois contratantes na mesma organização: um não vê a obra do outro."""
+    alheio = client.post(
+        "/api/v1/projects", headers=engineer_headers, json={"name": "Obra de outro cliente"}
+    ).json()
+
+    def visiveis():
+        lista = client.get("/api/v1/portal/projects", headers=client_headers).json()
+        return [p["id"] for p in lista]
+
+    assert visiveis() == [project["id"]]
+    url = f"/api/v1/portal/projects/{alheio['id']}"
+    assert client.get(url, headers=client_headers).status_code == 404
+    # A equipe continua conferindo qualquer obra da organização.
+    assert client.get(url, headers=engineer_headers).status_code == 200
+
+    # Trocar a lista tira o que não veio nela.
+    assert _vincula(client, admin_headers, client_user, alheio["id"]).status_code == 200
+    assert visiveis() == [alheio["id"]]
+    lidos = client.get(f"/api/v1/users/{client_user.id}/projects", headers=admin_headers)
+    assert lidos.json() == {"project_ids": [alheio["id"]]}
+
+    assert _vincula(client, admin_headers, client_user).status_code == 200
+    assert visiveis() == []
+
+
+def test_vinculo_recusa_obra_ou_usuario_de_fora(
+    client, db_session, engineer, client_user, admin_headers, engineer_headers, project
+):
+    outra = make_org(db_session, "Concorrente S.A.")
+    admin_de_fora = make_user(db_session, outra, UserRole.ADMIN, "admin-fora@atlas-qa.com")
+    headers_de_fora = auth_headers(client, admin_de_fora.email)
+    cliente_de_fora = make_user(db_session, outra, UserRole.CLIENT, "cliente-fora@atlas-qa.com")
+
+    assert _vincula(client, headers_de_fora, client_user, project["id"]).status_code == 404
+    assert _vincula(client, headers_de_fora, cliente_de_fora, project["id"]).status_code == 404
+    assert _vincula(client, admin_headers, client_user, "nao-existe").status_code == 404
+    assert _vincula(client, admin_headers, engineer, project["id"]).status_code == 422
+    assert _vincula(client, engineer_headers, client_user, project["id"]).status_code == 403
+    assert db_session.query(ProjectClient).count() == 0
 
 
 def test_portal_sem_analise_diz_que_nao_ha_em_vez_de_inventar_conformidade(

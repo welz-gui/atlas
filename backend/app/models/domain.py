@@ -387,6 +387,22 @@ class Project(Base):
         return list(run.validations) if run else []
 
 
+class ProjectClient(Base):
+    """Empreendimento que um usuário `client` acompanha no portal (§8.22).
+
+    Sem linha aqui o cliente não vê a obra. Os demais papéis não precisam dela:
+    enxergam os empreendimentos da organização.
+    """
+
+    __tablename__ = "project_clients"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(
+        ForeignKey("organizations.id"), nullable=False, index=True
+    )
+
+
 class ProjectVersion(Base):
     """Fotografia imutável dos parâmetros urbanísticos (§3.2).
 
