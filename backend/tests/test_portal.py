@@ -5,6 +5,7 @@ contratou a obra e pode virar decisão comercial ou protocolo. Por isso a
 linha de corte é testada, não apenas comentada.
 """
 
+import re
 from datetime import datetime
 
 import pytest
@@ -264,3 +265,39 @@ def test_portal_sem_analise_diz_que_nao_ha_em_vez_de_inventar_conformidade(
 
     assert conformidade["available"] is False
     assert "Ainda não há pré-análise regulatória registrada" in conformidade["reason"]
+
+
+#: O que o papel `client` alcança além do login. Rota nova fica de fora até
+#: alguém decidir o contrário aqui.
+ROTAS_DO_CLIENTE = {
+    "/api/v1/portal/projects",
+    "/api/v1/portal/projects/{project_id}",
+    "/api/v1/auth/me",
+    "/api/v1/auth/organization",
+    "/api/v1/auth/mfa/enroll",
+    "/api/v1/auth/mfa/activate",
+    "/api/v1/auth/mfa/status",
+    "/api/v1/auth/mfa/disable",
+}
+ROTAS_PUBLICAS = {
+    "/",
+    "/api/v1/health",
+    "/api/v1/health/ready",
+    "/api/v1/auth/login",
+    "/api/v1/auth/signup",
+}
+
+
+def test_client_so_alcanca_o_portal(client, client_headers):
+    """O portal filtra o que pode ser entregue; outra rota entregaria o resto."""
+    alcancadas = []
+    for path, metodos in client.app.openapi()["paths"].items():
+        if path in ROTAS_DO_CLIENTE | ROTAS_PUBLICAS:
+            continue
+        url = re.sub(r"\{\w+\}", "x", path)
+        for metodo in metodos:
+            resposta = client.request(metodo.upper(), url, headers=client_headers)
+            if resposta.status_code != 403:
+                alcancadas.append(f"{metodo.upper()} {path} -> {resposta.status_code}")
+
+    assert alcancadas == []

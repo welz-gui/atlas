@@ -132,17 +132,6 @@ def test_alteracao_em_projeto_de_outro_tenant_e_bloqueada(client, db_session, pr
 
 # --- Permissões -------------------------------------------------------------
 
-def test_cliente_nao_altera_projeto(client, db_session, org, project):
-    cliente = make_user(db_session, org, UserRole.CLIENT, "cliente@atlas-qa.com")
-    headers = auth_headers(client, cliente.email)
-
-    # Lê o que é da sua organização...
-    assert client.get(f"/api/v1/projects/{project['id']}", headers=headers).status_code == 200
-    # ...mas não escreve.
-    assert client.patch(
-        f"/api/v1/projects/{project['id']}", headers=headers, json={"name": "novo"}
-    ).status_code == 403
-
 
 def test_engenheiro_nao_publica_regra(client, db_session, engineer_headers, seeded_catalog):
     from app.models.domain import RegulatoryRule
@@ -160,11 +149,10 @@ def test_engenheiro_nao_gerencia_usuarios(client, engineer_headers):
     assert client.get("/api/v1/users", headers=engineer_headers).status_code == 403
 
 
-def test_matriz_de_permissoes_nao_da_escrita_ao_cliente():
-    for permission, roles in PERMISSIONS.items():
-        if permission.endswith((":write", ":manage", ":validate", ":baseline")):
-            assert UserRole.CLIENT not in roles, permission
-            assert role_has_permission(UserRole.CLIENT, permission) is False
+def test_matriz_de_permissoes_nao_inclui_o_cliente():
+    """O cliente só vê o portal; ver `test_client_so_alcanca_o_portal`."""
+    for permission in PERMISSIONS:
+        assert role_has_permission(UserRole.CLIENT, permission) is False, permission
 
 
 def test_signup_cria_organizacao_com_owner(client):

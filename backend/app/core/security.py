@@ -67,27 +67,29 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
 
 # --- Permissões --------------------------------------------------------------
 
-_ALL_ROLES = UserRole.ALL
+#: Quem trabalha na organização. `client` fica de fora de toda permissão: o que
+#: ele vê é o portal, que filtra o que pode ser entregue (§8.22).
+_STAFF = UserRole.ALL - {UserRole.CLIENT}
 _OPERATORS = {UserRole.OWNER, UserRole.ADMIN, UserRole.ENGINEER}
 
-#: Quem pode fazer o quê. `client` é leitura apenas, por definição (§8.22).
+#: Quem pode fazer o quê.
 PERMISSIONS: Dict[str, Set[str]] = {
     "org:manage": {UserRole.OWNER, UserRole.ADMIN},
-    "project:read": _ALL_ROLES,
+    "project:read": _STAFF,
     "project:write": _OPERATORS,
     "project:baseline": _OPERATORS,
-    "document:read": _ALL_ROLES,
+    "document:read": _STAFF,
     "document:write": _OPERATORS | {UserRole.INSPECTOR},
-    "catalog:read": _ALL_ROLES,
+    "catalog:read": _STAFF,
     # §7.5 — publicar regra é ato técnico com responsável identificado. O
     # catálogo é compartilhado: papel de organização não o altera, porque
     # qualquer um cria a própria organização.
     "catalog:validate": {UserRole.CURATOR},
     # Proveniência das consultas à IA: dado da própria organização.
     "ai:audit": {UserRole.OWNER, UserRole.ADMIN, UserRole.VALIDATOR},
-    "protocol:read": _ALL_ROLES,
+    "protocol:read": _STAFF,
     "protocol:write": _OPERATORS,
-    "field:read": _ALL_ROLES,
+    "field:read": _STAFF,
     "field:write": _OPERATORS | {UserRole.INSPECTOR},
     # §11 — quem lê a métrica é quem responde pelo número. Fora daqui, de
     # propósito: `engineer`, `inspector` e `client`. Métrica de acerto do motor
