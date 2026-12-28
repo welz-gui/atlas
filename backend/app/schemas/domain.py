@@ -179,7 +179,8 @@ class ProjectUpdate(BaseModel):
     """Atualiza somente a identidade.
 
     Parâmetros urbanísticos não são editáveis por aqui: eles pertencem a uma
-    versão e mudam por `POST /projects/{id}/versions`.
+    versão e mudam por `POST /projects/{id}/versions`. A situação do
+    licenciamento também não: ela acompanha os protocolos.
     """
 
     name: Optional[str] = None
@@ -202,7 +203,6 @@ class ProjectUpdate(BaseModel):
     technical_responsible_registry: Optional[str] = None
     use_type: Optional[str] = None
     units_count: Optional[int] = None
-    licensing_status: Optional[str] = None
 
 
 class ValidationRecordResponse(BaseModel):

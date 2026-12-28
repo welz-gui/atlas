@@ -259,6 +259,7 @@ def create_requirement(
     # em correção ou encerrado.
     if process.status not in ProtocolStatus.TERMINAL | {ProtocolStatus.EM_CORRECAO}:
         process.status = ProtocolStatus.NOTIFICADO
+        process.project.licensing_status = ProtocolStatus.NOTIFICADO
 
     db.commit()
     db.refresh(requirement)
