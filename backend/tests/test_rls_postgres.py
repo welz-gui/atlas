@@ -413,3 +413,50 @@ def test_tentativas_simultaneas_nao_passam_do_limite(api_restrita):
     with factory() as session:
         # Cinco contadas; as outras sete encontraram a conta já bloqueada.
         assert session.query(User).filter(User.email == email).one().failed_logins == 5
+
+
+def test_dois_responsaveis_nao_se_desativam_ao_mesmo_tempo(api_restrita):
+    """Sem travar as linhas, cada um veria o outro ativo e a organização ficaria sem nenhum."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from app.models.domain import User
+    from tests.conftest import TEST_PASSWORD, activate_mfa, auth_headers
+
+    client, factory = api_restrita
+    primeiro = _cadastrar(client, "Construtora I")
+    eu = client.get("/api/v1/auth/me", headers=primeiro).json()
+    with factory() as session:
+        activate_mfa(session, session.get(User, eu["id"]))
+    outro = client.post(
+        "/api/v1/users",
+        headers=primeiro,
+        json={
+            "name": "Segundo",
+            "email": f"{uuid.uuid4().hex}@atlas-qa.com",
+            "role": "owner",
+            "password": TEST_PASSWORD,
+        },
+    ).json()
+    with factory() as session:
+        activate_mfa(session, session.get(User, outro["id"]))
+    segundo = auth_headers(client, outro["email"])
+    ids = [eu["id"], outro["id"]]
+
+    for _ in range(10):
+        largada = Barrier(2)
+
+        def desativar(quem, alvo):
+            largada.wait()
+            return client.patch(f"/api/v1/users/{alvo}/deactivate", headers=quem).status_code
+
+        with ThreadPoolExecutor(2) as pool:
+            codigos = list(pool.map(desativar, [primeiro, segundo], reversed(ids)))
+
+        with factory() as session:
+            donos = session.query(User).filter(User.id.in_(ids)).all()
+            assert sum(d.is_active for d in donos) == 1, codigos
+            for dono in donos:
+                dono.is_active = True
+                dono.session_version = 0
+            session.commit()

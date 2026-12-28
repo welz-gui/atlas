@@ -261,30 +261,66 @@ def create_user(
     return new_user
 
 
+def _get_user_or_404(db: Session, user_id: str, user: User) -> User:
+    target = tenant_query(db, User, user).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    return target
+
+
 @router.patch("/users/{user_id}/deactivate", response_model=UserResponse)
 def deactivate_user(
     user_id: str,
     user: User = Depends(require_permission("org:manage")),
     db: Session = Depends(get_db),
 ):
-    target = tenant_query(db, User, user).filter(User.id == user_id).first()
-    if not target:
-        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    target = _get_user_or_404(db, user_id, user)
     if target.id == user.id:
         raise HTTPException(
             status_code=400, detail="Não é possível desativar o próprio usuário."
         )
+    if target.role == UserRole.OWNER:
+        # Trava os responsáveis ativos: dois que se desativassem ao mesmo tempo
+        # veriam um ao outro, e a organização ficaria sem nenhum.
+        owners = (
+            tenant_query(db, User, user)
+            .filter(User.role == UserRole.OWNER, User.is_active.is_(True))
+            .order_by(User.id)
+            .all()
+        )
+        if all(owner.id == target.id for owner in owners):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "É o único responsável ativo da organização. "
+                    "Cadastre outro antes de desativar."
+                ),
+            )
 
     target.is_active = False
+    # Sem isto, a sessão antiga voltaria a valer quando a pessoa fosse reativada.
+    target.session_version += 1
+    db.commit()
+    db.refresh(target)
+    return target
+
+
+@router.patch("/users/{user_id}/reactivate", response_model=UserResponse)
+def reactivate_user(
+    user_id: str,
+    user: User = Depends(require_permission("org:manage")),
+    db: Session = Depends(get_db),
+):
+    """Devolve o acesso com a senha, o segundo fator e as obras que a pessoa já tinha."""
+    target = _get_user_or_404(db, user_id, user)
+    target.is_active = True
     db.commit()
     db.refresh(target)
     return target
 
 
 def _get_client_or_404(db: Session, user_id: str, user: User) -> User:
-    target = tenant_query(db, User, user).filter(User.id == user_id).first()
-    if not target:
-        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    target = _get_user_or_404(db, user_id, user)
     if target.role != UserRole.CLIENT:
         raise HTTPException(
             status_code=422,
