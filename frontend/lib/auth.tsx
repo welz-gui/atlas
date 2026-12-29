@@ -62,6 +62,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 /** Rotas que não exigem sessão. */
 const PUBLIC_ROUTES = ["/login"];
 
+/** Destino do QR impresso (§8.3): abre com sessão, sem sessão ou com ela vencida. */
+const isOpenRoute = (path: string) => path.startsWith("/verificar/");
+
 /**
  * Onde cada papel começa.
  *
@@ -125,14 +128,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUnauthorizedHandler(() => {
       forgetSessionData();
       setUser(null);
-      router.replace("/login");
+      if (!isOpenRoute(window.location.pathname)) router.replace("/login");
     });
     return () => setUnauthorizedHandler(null);
   }, [router, forgetSessionData]);
 
   // Guarda de rota: sem sessão, só as rotas públicas respondem.
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || isOpenRoute(pathname)) return;
     const isPublic = PUBLIC_ROUTES.includes(pathname);
     if (!user && !isPublic) router.replace("/login");
     if (user && isPublic) router.replace(homeFor(user.role));

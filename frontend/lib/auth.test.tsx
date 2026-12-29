@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchCurrentUser, getToken, login, setUnauthorizedHandler } from "@/lib/api";
 import { AuthProvider, useAuth } from "./auth";
 
+const rota = vi.hoisted(() => ({ atual: "/projects", replace: vi.fn() }));
+
 vi.mock("next/navigation", () => {
-  const router = { replace: vi.fn() };
-  return { useRouter: () => router, usePathname: () => "/projects" };
+  const router = { replace: rota.replace };
+  return { useRouter: () => router, usePathname: () => rota.atual };
 });
 vi.mock("@/lib/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api")>()),
@@ -86,5 +88,38 @@ describe("AuthProvider — os dados de uma sessão não passam para a seguinte",
     act(() => screen.getByText("entrar").click());
     await screen.findByText("Bia");
     await conferirQueLimpou();
+  });
+});
+
+describe("AuthProvider — a verificação do QR abre para qualquer um", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    rota.atual = "/verificar/documento/d1";
+    window.history.pushState({}, "", rota.atual);
+  });
+
+  afterEach(() => {
+    rota.atual = "/projects";
+    window.history.pushState({}, "", "/");
+  });
+
+  it.each([
+    ["sem sessão", null],
+    ["com cliente logado", { id: "3", name: "Caio", role: "client" }],
+  ])("não redireciona %s nem quando a sessão cai", async (_caso, user) => {
+    vi.mocked(getToken).mockReturnValue(user ? "token" : null);
+    vi.mocked(fetchCurrentUser).mockResolvedValue(user as never);
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AuthProvider>
+          <Tela />
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+    await screen.findByText(user?.name ?? "ninguém");
+    act(() => vi.mocked(setUnauthorizedHandler).mock.calls.at(-1)![0]!());
+
+    expect(rota.replace).not.toHaveBeenCalled();
   });
 });

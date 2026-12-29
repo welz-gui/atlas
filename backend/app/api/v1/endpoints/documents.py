@@ -10,6 +10,7 @@ documento e de contar a verdade sobre o que aconteceu com o arquivo.
 import io
 import os
 import re
+import uuid
 from urllib.parse import quote, unquote
 
 from fastapi import (
@@ -25,6 +26,7 @@ from fastapi import (
 )
 from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -39,7 +41,13 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import decode_access_token
 from app.models.domain import Document, DocumentState, User
-from app.schemas.domain import DocumentResponse, DocumentUpload, ExtractionResponse, PurgeReportResponse
+from app.schemas.domain import (
+    DocumentResponse,
+    DocumentUpload,
+    DocumentVerification,
+    ExtractionResponse,
+    PurgeReportResponse,
+)
 from app.services.antivirus import ScanResult, get_scanner
 from app.services.pdf_parser import PDFPlanParser
 from app.services.retention import mark_obsolete, purge_expired_documents
@@ -67,6 +75,8 @@ class SessionFirstRoute(APIRoute):
 
 
 router = APIRouter(route_class=SessionFirstRoute)
+#: Sem sessão: só o que o QR impresso precisa responder.
+public_router = APIRouter()
 
 #: Extensões aceitas. O nome enviado pelo cliente nunca é usado no
 #: armazenamento; a extensão serve para triagem e para nomear a chave interna.
@@ -373,6 +383,29 @@ def document_qrcode(
             "Cache-Control": "no-store",
         },
     )
+
+
+@public_router.get("/public/documents/{document_id}", response_model=DocumentVerification)
+def verify_document(
+    document_id: uuid.UUID, response: Response, db: Session = Depends(get_db)
+):
+    """Destino do QR Code: a prancha impressa ainda vale? (§8.3).
+
+    Quem chega aqui não tem sessão; o que autoriza é conhecer o identificador,
+    que é aleatório e vem impresso no QR.
+    """
+    key = str(document_id)
+    if db.get_bind().dialect.name == "postgresql":
+        # Sem organização em contexto a RLS nega tudo. A política
+        # `documents_verificacao_publica` libera só esta linha, só para leitura.
+        db.execute(
+            text("SELECT set_config('atlas.verify_document_id', :id, true)"), {"id": key}
+        )
+    document = db.query(Document).filter(Document.id == key).first()
+    if not document:
+        raise HTTPException(status_code=404, detail="Documento não encontrado.")
+    response.headers["Cache-Control"] = "no-store"
+    return document
 
 
 @router.post(

@@ -272,7 +272,8 @@ app/
 **Frontend** (Next.js 16 App Router + React 19 + TypeScript + Tailwind +
 TanStack Query): `/login`, `/`, `/projects`, `/approvals`, `/catalog`,
 `/protocol`, `/documents`, `/plan`, `/daily-log`, `/ai`, `/portal`, `/users` e
-`/account`. PWA com service worker e fila offline. 117 testes em 14 arquivos;
+`/account`, além da verificação pública `/verificar/documento/[id]`. PWA com
+service worker e fila offline. 117 testes em 14 arquivos;
 das telas, só login, conta e usuários têm cobertura própria.
 
 **Acesso** — o papel `client` fica restrito ao portal e vê só as obras a que foi
@@ -2015,7 +2016,6 @@ vazia.
 | Bloqueio de login é por conta | Quem errar de propósito consegue manter a entrada de outra pessoa bloqueada; sessões abertas não são afetadas | `endpoints/auth.py` |
 | Sem recuperação de senha por e-mail | Outra pessoa da gestão define a nova senha; o **único responsável** que esquecer a própria fica sem saída pela tela | `endpoints/auth.py` |
 | Ações administrativas sem histórico | Não se registra quem redefiniu senha, desativou ou reativou alguém | `endpoints/auth.py` |
-| **QR Code sem página de destino** | O QR aponta para `/verificar/documento/<id>`, que não existe no frontend, e o botão na tela de documentos não faz nada | `endpoints/documents.py`, `app/documents` |
 | Caractere nulo vira 500 | No Postgres, texto com `\x00` não é recusado com 422 | tratador de erros do banco |
 | Texto muito longo impede o laudo | Milhares de caracteres numa célula não cabem na página do PDF | `services/pdf_report_generator.py` |
 | Cabeçalhos HTTP de segurança | Não configurados na API nem no frontend | `app/main.py`, `frontend/` |

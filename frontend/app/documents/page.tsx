@@ -18,6 +18,7 @@ import {
   ExtractionResponse,
   createProjectVersion,
   extractDocumentParameters,
+  fetchDocumentQrCode,
   fetchProjectDocuments,
   humanize,
   markDocumentObsolete,
@@ -61,6 +62,7 @@ export default function DocumentsPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<ApiError | Error | null>(null);
   const [copiedHash, setCopiedHash] = useState<string | null>(null);
+  const [qr, setQr] = useState<{ doc: DocumentItem; src: string } | null>(null);
 
   const [extractingId, setExtractingId] = useState<string | null>(null);
   const [extraction, setExtraction] = useState<ExtractionResponse | null>(null);
@@ -168,6 +170,15 @@ export default function DocumentsPage() {
     try {
       await markDocumentObsolete(documentId);
       await loadDocuments();
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  const handleQrCode = async (doc: DocumentItem) => {
+    try {
+      const svg = await fetchDocumentQrCode(doc.id);
+      setQr({ doc, src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` });
     } catch (err) {
       setError(err instanceof Error ? err : new Error(String(err)));
     }
@@ -466,14 +477,14 @@ export default function DocumentsPage() {
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                        <a
-                          href={`/api/v1/documents/${doc.id}/qrcode`}
-                          onClick={(e) => e.preventDefault()}
+                        <button
+                          onClick={() => handleQrCode(doc)}
                           title="QR Code de verificação"
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-400 cursor-default"
+                          aria-label={`QR Code de ${doc.title} (${doc.version})`}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
                         >
                           <QrCode className="w-3.5 h-3.5" />
-                        </a>
+                        </button>
                         {doc.is_current && canWrite && (
                           <button
                             onClick={() => handleObsolete(doc.id)}
@@ -515,6 +526,45 @@ export default function DocumentsPage() {
             )}
           </div>
         </>
+      )}
+
+      {qr && (
+        <div className="fixed inset-0 z-50 !mt-0 bg-black/70 flex items-center justify-center p-4">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="QR Code de verificação"
+            className="glass-panel rounded-2xl p-6 w-full max-w-sm max-h-full overflow-y-auto space-y-4 text-center"
+          >
+            <h2 className="text-sm font-bold text-white break-words">
+              {qr.doc.title} ({qr.doc.version})
+            </h2>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={qr.src}
+              alt="QR Code de verificação"
+              className="w-56 h-56 mx-auto bg-white rounded-lg p-2"
+            />
+            <p className="text-[11px] text-slate-400">
+              Quem escanear vê, sem login, o nome, a versão e se ela ainda vale.
+            </p>
+            <div className="flex justify-center gap-2 text-xs font-semibold">
+              <a
+                href={qr.src}
+                download={`qrcode-${qr.doc.title}-${qr.doc.version}.svg`}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white"
+              >
+                Baixar (SVG)
+              </a>
+              <button
+                onClick={() => setQr(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-slate-200"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -355,6 +355,8 @@ ROTAS_PUBLICAS = {
     "/api/v1/health/ready",
     "/api/v1/auth/login",
     "/api/v1/auth/signup",
+    # Destino do QR Code: aberta a qualquer um, com resposta de quatro campos.
+    "/api/v1/public/documents/{document_id}",
 }
 
 

@@ -248,8 +248,8 @@ diante de tela alguma.
 
 ## API
 
-Todos os endpoints de negócio exigem `Authorization: Bearer <token>` e operam
-restritos à organização do usuário.
+Os endpoints de negócio exigem `Authorization: Bearer <token>` e operam
+restritos à organização do usuário. A exceção é a verificação pública do QR Code.
 
 | Método | Rota | Observação |
 |---|---|---|
@@ -266,6 +266,7 @@ restritos à organização do usuário.
 | `POST` | `/api/v1/projects/{id}/protocols` | Registra protocolo |
 | `GET` | `/api/v1/projects/{id}/prediction-accuracy` | Recall de bloqueios (§11) |
 | `GET` | `/api/v1/documents/{id}/download` | 410 se expurgado; 404 se sumiu |
+| `GET` | `/api/v1/public/documents/{id}` | **Sem login**: destino do QR (nome, versão, situação) |
 | `POST` | `/api/v1/storage/purge-expired` | Retenção; simulação por padrão |
 | `POST` | `/api/v1/projects/{id}/jobs/analysis` | Análise assíncrona (§6.7) |
 | `GET` | `/api/v1/jobs/{id}` | Situação do trabalho |

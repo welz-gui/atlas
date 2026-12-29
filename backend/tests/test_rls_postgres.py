@@ -460,3 +460,44 @@ def test_dois_responsaveis_nao_se_desativam_ao_mesmo_tempo(api_restrita):
                 dono.is_active = True
                 dono.session_version = 0
             session.commit()
+
+
+# --- Verificação pública do QR: uma linha, só leitura ------------------------
+
+
+def test_verificacao_publica_le_so_o_documento_do_qr(restricted_url, duas_organizacoes):
+    from fastapi import Response
+
+    from app.api.v1.endpoints.documents import verify_document
+    from app.models.domain import Document
+
+    admin = create_engine(DATABASE_URL)
+    with sessionmaker(bind=admin)() as session:
+        ids = []
+        for org in duas_organizacoes:
+            projeto = session.query(Project).filter_by(organization_id=org).one()
+            documento = Document(
+                organization_id=org, project_id=projeto.id, title="Prancha", file_path="x"
+            )
+            session.add(documento)
+            session.flush()
+            ids.append(documento.id)
+        session.commit()
+    admin.dispose()
+
+    session, engine = _sessao_restrita(restricted_url)
+    try:
+        assert session.query(Document).count() == 0
+        session.commit()
+
+        assert verify_document(uuid.UUID(ids[0]), Response(), session).id == ids[0]
+        # Na mesma transação: a permissão vale para aquela linha, e não grava.
+        assert [d.id for d in session.query(Document).all()] == [ids[0]]
+        assert session.execute(text("UPDATE documents SET title = 'x'")).rowcount == 0
+        session.commit()
+
+        # E acaba com a transação.
+        assert session.query(Document).count() == 0
+    finally:
+        session.close()
+        engine.dispose()
