@@ -501,3 +501,20 @@ def test_verificacao_publica_le_so_o_documento_do_qr(restricted_url, duas_organi
     finally:
         session.close()
         engine.dispose()
+
+
+# --- Caractere nulo, com o driver de verdade ---------------------------------
+
+
+def test_caractere_nulo_responde_422(api_restrita):
+    client, _ = api_restrita
+    cabecalhos = _cadastrar(client, "Construtora Nula")
+
+    criar = client.post(
+        "/api/v1/projects",
+        headers=cabecalhos,
+        json={"name": "a\x00b", "city_ibge": "BR-RS-4311403", "city_name": "Lajeado", "state": "RS"},
+    )
+    consultar = client.get("/api/v1/projects/a%00b", headers=cabecalhos)
+
+    assert (criar.status_code, consultar.status_code) == (422, 422), (criar.text, consultar.text)

@@ -2016,10 +2016,7 @@ vazia.
 | Bloqueio de login é por conta | Quem errar de propósito consegue manter a entrada de outra pessoa bloqueada; sessões abertas não são afetadas | `endpoints/auth.py` |
 | Sem recuperação de senha por e-mail | Outra pessoa da gestão define a nova senha; o **único responsável** que esquecer a própria fica sem saída pela tela | `endpoints/auth.py` |
 | Ações administrativas sem histórico | Não se registra quem redefiniu senha, desativou ou reativou alguém | `endpoints/auth.py` |
-| Caractere nulo vira 500 | No Postgres, texto com `\x00` não é recusado com 422 | tratador de erros do banco |
-| Texto muito longo impede o laudo | Milhares de caracteres numa célula não cabem na página do PDF | `services/pdf_report_generator.py` |
 | Cabeçalhos HTTP de segurança | Não configurados na API nem no frontend | `app/main.py`, `frontend/` |
-| `BACKEND_CORS_ORIGINS` só aceita JSON | Lista separada por vírgula, que o código parece aceitar, impede a API de subir | `core/config.py` |
 | Avisos em dependências de desenvolvimento | Vitest, Vite e jsdom; não vão para produção | `frontend/package.json` |
 | Papel de backup não documentado | Com RLS, o `pg_dump` precisa de um papel que a `OPERACAO.md` não descreve | `OPERACAO.md`, `ops/` |
 | N+1 fora dos três endpoints medidos | Só a lista de protocolos, `prediction-accuracy` e o portal foram medidos e corrigidos (#299). Outras telas que serializam coleções não foram auditadas; `tests/test_protocol_queries.py` é o molde (conta SELECTs entre 2 e 6 filhos, sem fixar número) | `backend/app/api/v1/endpoints/` |

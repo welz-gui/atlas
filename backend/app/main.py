@@ -180,6 +180,19 @@ async def refused_by_database(request, exc):
     )
 
 
+@app.exception_handler(ValueError)
+async def nul_character(request, exc):
+    """O psycopg2 recusa `\\x00` antes de falar com o banco, com um `ValueError`.
+
+    Qualquer outro `ValueError` é defeito nosso e segue como 500.
+    """
+    if "NUL (0x00)" not in str(exc):
+        raise exc
+    return JSONResponse(
+        status_code=422, content={"detail": "O texto enviado contém um caractere nulo."}
+    )
+
+
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 

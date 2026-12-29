@@ -75,3 +75,42 @@ def test_quem_perde_a_disputa_recebe_o_registro_original(
     assert segundo.status_code == 201, segundo.text
     assert segundo.json()["id"] == primeiro.json()["id"]
     assert len(vistas) == 2
+
+
+def _imitar_o_driver_do_postgres(db_session):
+    """O SQLite grava `\x00`; o psycopg2 recusa com `ValueError` antes de enviar."""
+    from psycopg2.extensions import QuotedString
+    from sqlalchemy import event
+
+    def recusar(conn, cursor, statement, parameters, context, executemany):
+        for valor in parameters:
+            if isinstance(valor, str) and "\x00" in valor:
+                QuotedString(valor).getquoted()
+
+    event.listen(db_session.get_bind(), "before_cursor_execute", recusar)
+
+
+def test_caractere_nulo_e_erro_do_pedido(client, db_session, engineer_headers, project):
+    _imitar_o_driver_do_postgres(db_session)
+
+    response = client.patch(
+        f"/api/v1/projects/{project['id']}", headers=engineer_headers, json={"name": "a\x00b"}
+    )
+    db_session.rollback()
+
+    assert response.status_code == 422, response.text
+    assert "caractere nulo" in response.json()["detail"]
+
+
+def test_outro_value_error_continua_sendo_erro_do_servidor(
+    client, engineer_headers, project, monkeypatch
+):
+    from app.api.v1.endpoints import projects
+
+    def quebrar(*args, **kwargs):
+        raise ValueError("defeito nosso")
+
+    monkeypatch.setattr(projects, "get_project_or_404", quebrar)
+
+    with pytest.raises(ValueError, match="defeito nosso"):
+        client.get(f"/api/v1/projects/{project['id']}", headers=engineer_headers)
