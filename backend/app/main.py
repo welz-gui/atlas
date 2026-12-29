@@ -90,6 +90,27 @@ def _log_success(request, response, inicio: float) -> None:
     )
 
 
+#: A API só devolve dado: nada dela deve ser emoldurado nem ter o tipo adivinhado.
+#: A CSP fica em `frame-ancestors` para não quebrar o `/docs`, que carrega de CDN.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": "frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    for nome, valor in SECURITY_HEADERS.items():
+        response.headers.setdefault(nome, valor)
+    # Só em produção, que é onde se sabe que o domínio é servido em HTTPS.
+    if settings.ENVIRONMENT == "production":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
+
 @app.middleware("http")
 async def observability(request, call_next):
     """Correlaciona e registra cada requisição (§12 — observabilidade).
