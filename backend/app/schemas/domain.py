@@ -500,6 +500,17 @@ class DocumentUpload(BaseModel):
         )
 
 
+class DocumentVerification(BaseModel):
+    """O que se mostra, sem login, a quem escaneia o QR: nada além disto."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    title: str
+    version: str
+    status: str
+    superseded_at: Optional[datetime] = None
+
+
 class DocumentResponse(BaseModel):
     id: str
     project_id: str

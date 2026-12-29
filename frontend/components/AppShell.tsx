@@ -17,7 +17,8 @@ import { useAuth } from "@/lib/auth";
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user, isLoading } = useAuth();
   const pathname = usePathname();
-  const isLoginRoute = pathname === "/login";
+  // Login e verificação pública do QR não têm menu, mesmo com sessão aberta.
+  const isBareRoute = pathname === "/login" || pathname.startsWith("/verificar/");
 
   if (isLoading) {
     return (
@@ -27,7 +28,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user || isLoginRoute) {
+  if (!user || isBareRoute) {
     return <div className="min-h-screen w-full">{children}</div>;
   }
 

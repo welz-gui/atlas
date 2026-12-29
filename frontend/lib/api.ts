@@ -123,6 +123,9 @@ async function request<T>(
   }
 
   if (response.status === 204) return undefined as T;
+  if (response.headers?.get("content-type")?.startsWith("image/svg+xml")) {
+    return (await response.text()) as T;
+  }
   return (await response.json()) as T;
 }
 
@@ -818,6 +821,27 @@ export async function fetchReportPdf(
     blob: await response.blob(),
     isPublishable: response.headers.get("X-Atlas-Publishable") === "true",
   };
+}
+
+// --- QR Code e verificação pública (§8.3) ------------------------------------
+
+export interface DocumentVerification {
+  title: string;
+  version: string;
+  status: string;
+  superseded_at: string | null;
+}
+
+/** A única leitura sem sessão: é o destino do QR impresso na prancha. */
+export function verifyDocument(documentId: string): Promise<DocumentVerification> {
+  return request<DocumentVerification>(`/public/documents/${encodeURIComponent(documentId)}`, {
+    skipAuth: true,
+  });
+}
+
+/** O SVG exige sessão, então não dá para apontar um `<img>` direto para a rota. */
+export function fetchDocumentQrCode(documentId: string): Promise<string> {
+  return request<string>(`/documents/${documentId}/qrcode`);
 }
 
 // --- Catálogo regulatório ----------------------------------------------------

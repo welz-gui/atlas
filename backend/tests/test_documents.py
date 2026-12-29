@@ -387,6 +387,49 @@ def test_qrcode_de_outro_tenant_responde_404(
     assert response.status_code == 404
 
 
+# --- Verificação pública, o destino do QR (§8.3) -----------------------------
+
+def test_verificacao_sem_login_diz_so_o_que_a_prancha_precisa(
+    client, engineer_headers, project, upload_dir
+):
+    documento = _upload(client, engineer_headers, project["id"], "planta.pdf").json()
+
+    response = client.get(f"/api/v1/public/documents/{documento['id']}")
+
+    assert response.status_code == 200
+    # Lista fechada: nada de empreendimento, organização, arquivo ou autor.
+    assert response.json() == {
+        "title": "Prancha",
+        "version": "v1.0",
+        "status": "vigente",
+        "superseded_at": None,
+    }
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_verificacao_de_versao_substituida_avisa_que_saiu_de_uso(
+    client, engineer_headers, project, upload_dir
+):
+    antiga = _upload(client, engineer_headers, project["id"], "planta.pdf").json()
+    _upload(
+        client, engineer_headers, project["id"], "planta2.pdf",
+        version="v2.0", supersedes_id=antiga["id"],
+    )
+
+    corpo = client.get(f"/api/v1/public/documents/{antiga['id']}").json()
+
+    assert corpo["status"] == "obsoleto"
+    assert corpo["superseded_at"]
+
+
+@pytest.mark.parametrize(
+    "identificador, esperado",
+    [("00000000-0000-0000-0000-000000000000", 404), ("qualquer-coisa", 422), ("a%00b", 422)],
+)
+def test_verificacao_de_identificador_que_nao_existe(client, identificador, esperado):
+    assert client.get(f"/api/v1/public/documents/{identificador}").status_code == esperado
+
+
 # --- Extração ----------------------------------------------------------------
 
 def test_extracao_de_documento_inexistente_responde_404(

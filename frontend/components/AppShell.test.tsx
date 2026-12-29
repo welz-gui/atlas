@@ -124,4 +124,18 @@ describe("AppShell", () => {
     expect(screen.getByTestId("mock-sidebar")).toBeInTheDocument();
     expect(screen.getByTestId("mock-offline-bar")).toBeInTheDocument();
   });
+
+  it("não mostra o menu na verificação do QR, mesmo com sessão", () => {
+    vi.mocked(useAuth).mockReturnValue({ user: { id: "1" }, isLoading: false } as never);
+    vi.mocked(usePathname).mockReturnValue("/verificar/documento/d1");
+
+    render(
+      <AppShell>
+        <div data-testid="child-content">Child Content</div>
+      </AppShell>
+    );
+
+    expect(screen.getByTestId("child-content")).toBeInTheDocument();
+    expect(screen.queryByTestId("mock-sidebar")).not.toBeInTheDocument();
+  });
 });
