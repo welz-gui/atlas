@@ -223,6 +223,17 @@ Três decisões ficam explícitas na composição:
 O passo 1 não é cerimônia: migração que falha no meio deixa o esquema em estado
 intermediário, e o backup é o caminho de volta.
 
+### Cabeçalhos de segurança
+
+A API os envia em `app/main.py`; o site, em `frontend/next.config.ts`. Dois pontos
+dependem do ambiente:
+
+- a política do site libera chamadas só para ele mesmo e para
+  `NEXT_PUBLIC_API_URL`, **lida na compilação**: trocar o endereço da API exige
+  compilar o site de novo;
+- o HSTS manda o navegador recusar HTTP naquele endereço por um ano. A API só o
+  envia com `ENVIRONMENT=production`; o site, sempre (em HTTP o navegador o ignora).
+
 ### Antivírus
 
 O serviço `clamav` examina todo arquivo enviado. **Reserve 4 GB de memória só para
