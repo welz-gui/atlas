@@ -116,6 +116,17 @@ class RegulatoryReportGenerator:
         ]))
         return table
 
+    @staticmethod
+    def _splittable(table: Table) -> Table:
+        """Corta linhas ao meio só quando alguma é mais alta que a página.
+
+        Sem o corte, essa linha derruba o documento (`LayoutError`); com ele
+        sempre ligado, linhas comuns sairiam partidas na virada de página.
+        """
+        table.wrap(523, 0)
+        table.splitInRow = int(max(table._rowHeights) > 700)
+        return table
+
     # -- construtores de seção ---------------------------------------------
     @classmethod
     def _build_header(cls, project_data: Dict[str, Any], styles: Dict[str, ParagraphStyle]) -> List[Any]:
@@ -183,7 +194,7 @@ class RegulatoryReportGenerator:
             ("INNERGRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
             ("PADDING", (0, 0), (-1, -1), 5),
         ]))
-        story.append(proj_table)
+        story.append(cls._splittable(proj_table))
         story.append(Spacer(1, 14))
         return story
 
@@ -230,7 +241,7 @@ class RegulatoryReportGenerator:
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
             *status_row_styles,
         ]))
-        story.append(rules_table)
+        story.append(cls._splittable(rules_table))
         story.append(Spacer(1, 14))
         return story
 
@@ -266,7 +277,7 @@ class RegulatoryReportGenerator:
                 ("PADDING", (0, 0), (-1, -1), 5),
                 ("VALIGN", (0, 0), (-1, -1), "TOP"),
             ]))
-            story.append(unverifiable_table)
+            story.append(cls._splittable(unverifiable_table))
         else:
             story.append(Paragraph(
                 "Nenhum item ficou sem verificação nesta análise.", styles["normal"]))

@@ -94,3 +94,20 @@ def test_repr_nao_vaza_a_senha_do_redis(monkeypatch):
     monkeypatch.setenv("REDIS_URL", "redis://:segredo-do-redis@redis.interno:6379/0")
 
     assert "segredo-do-redis" not in repr(Settings())
+
+
+@pytest.mark.parametrize(
+    "valor",
+    [
+        "https://a.example.com, https://b.example.com",
+        '["https://a.example.com","https://b.example.com"]',
+    ],
+)
+def test_cors_aceita_virgula_e_json(monkeypatch, valor):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("BACKEND_CORS_ORIGINS", valor)
+
+    origens = Settings(_env_file=None).BACKEND_CORS_ORIGINS
+
+    assert [str(o) for o in origens] == ["https://a.example.com/", "https://b.example.com/"]

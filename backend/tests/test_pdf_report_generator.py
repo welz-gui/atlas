@@ -168,3 +168,46 @@ def test_texto_de_cadastro_sai_literal_em_todos_os_campos(texto):
     # zona) 3 + tabela de regras 4 + não verificáveis 3 + proveniência 2.
     assert corrido.count("".join(texto.split())) == 15
     assert PdfReader(io.BytesIO(pdf)).metadata.title.endswith(texto)
+
+
+def test_texto_muito_longo_nao_impede_o_laudo():
+    """Uma linha mais alta que a página precisa continuar na seguinte."""
+
+    def longo(campo):
+        return "palavra " * 1500 + f"FIM-{campo}"
+
+    projeto = _projeto()
+    for campo in ("name", "city_name", "zone"):
+        projeto[campo] = longo(campo)
+    campos = (
+        "rule_title", "expected_value", "actual_value",
+        "source_citation", "details", "evidence_required",
+    )
+    item = {"status": "nao_verificavel", **{campo: longo(campo) for campo in campos}}
+
+    texto = _texto_do_pdf(
+        RegulatoryReportGenerator.generate_pdf(projeto, [item], {"id": "x"})
+    ).replace("\n", "")
+
+    # Nada é cortado: o fim de cada texto chega ao papel.
+    for campo in ("name", "zone", *campos):
+        assert f"FIM-{campo}" in texto, campo
+
+
+def test_linha_comum_nao_e_partida_entre_paginas():
+    for quantidade in range(3, 12):
+        itens = [
+            {
+                "status": "nao_verificavel",
+                "rule_title": f"INICIO{i:02d} " + "texto " * 24 + f"FIM{i:02d}",
+            }
+            for i in range(quantidade)
+        ]
+
+        pdf = RegulatoryReportGenerator.generate_pdf(_projeto(), itens, {"id": "x"})
+        paginas = [p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages]
+
+        for i in range(quantidade):
+            comeco = [n for n, texto in enumerate(paginas) if f"INICIO{i:02d}" in texto]
+            fim = [n for n, texto in enumerate(paginas) if f"FIM{i:02d}" in texto]
+            assert comeco == fim, (quantidade, i)

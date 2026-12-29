@@ -1,9 +1,10 @@
+import json
 import os
 import secrets
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine.url import URL
-from typing import ClassVar, List, Union
+from typing import Annotated, ClassVar, List, Union
 from pydantic import AnyHttpUrl, field_validator
 
 BACKEND_DIR = os.path.dirname(
@@ -18,7 +19,8 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"  # development | staging | production
 
     # CORS
-    BACKEND_CORS_ORIGINS: List[AnyHttpUrl] = [
+    # `NoDecode`: sem ele o pydantic-settings exige JSON antes de o validador ver o valor.
+    BACKEND_CORS_ORIGINS: Annotated[List[AnyHttpUrl], NoDecode] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8000",
@@ -28,11 +30,11 @@ class Settings(BaseSettings):
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> Union[List[str], str]:
-        if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",")]
-        elif isinstance(v, (list, str)):
+        if not isinstance(v, str):
             return v
-        raise ValueError(v)
+        if v.lstrip().startswith("["):
+            return json.loads(v)
+        return [i.strip() for i in v.split(",") if i.strip()]
 
     # Banco de dados
     # Fallback SQLite para desenvolvimento local. Em produção, aponte para o
